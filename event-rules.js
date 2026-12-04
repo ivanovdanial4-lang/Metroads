@@ -1,0 +1,1 @@
+(()=>{const rank={info:0,success:1,warning:2,critical:3};function severity(c){return c<20?3:c<45?2:c<75?1:0}function unread(log){return log.filter(e=>!e.read).length}function choose(queue){return [...queue].sort((a,b)=>(rank[b.level]??0)-(rank[a.level]??0)||a.id-b.id)[0]}window.metroEventRules={rank,severity,unread,choose}})();
