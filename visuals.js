@@ -1,1 +1,74 @@
-(()=>{if(!map)return;const vehicles=new Map();const polygon=metroGeo.polygon;const feature=(p,l,w,a,color,height,base=0)=>({type:'Feature',properties:{color,height,base},geometry:{type:'Polygon',coordinates:[polygon(p,l,w,a)]}});const fc=features=>({type:'FeatureCollection',features});function update(){if(!map.getSource('metroVolumes'))return;const enabled=map.getPitch()>15&&map.getZoom()>=16;document.getElementById('map').classList.toggle('volumeMode',enabled);if(map.getLayoutProperty('metroVolumes','visibility')!==(enabled?'visible':'none'))map.setLayoutProperty('metroVolumes','visibility',enabled?'visible':'none');if(!enabled)return;const features=[];for(const v of vehicles.values()){const length=v.length||12;features.push(feature(v.p,length,2.8,v.angle,v.color,3.2));features.push(feature(v.p,length*.92,2.82,v.angle,'#263b4a',2.8,1.8));features.push(feature(v.p,length*.95,2.6,v.angle,'#d7dce0',3.35,3.2))}let w={};try{w=JSON.parse(storage.getItem('metroWorld')||'{}')}catch{}for(const p of w.stops||[]){features.push(feature(p,9,2.5,0,'#768b9b',2.6));features.push(feature(p,10,3,0,'#c7d6df',2.9,2.6))}for(const p of s.depotPositions||[])features.push(feature(p,45,24,0,'#657789',8));map.getSource('metroVolumes').setData(fc(features))}function lighting(){const hour=Number(storage.getItem('metroClock')||'360')/60,night=hour<6||hour>=20;document.getElementById('map').classList.toggle('metroNight',night);if(map.getLayer('osm')){map.setPaintProperty('osm','raster-brightness-max',night?.62:1);map.setPaintProperty('osm','raster-saturation',night?-.35:0)}map.setLight({anchor:'viewport',color:night?'#aabde9':'#fff4dc',intensity:night?.35:.65,position:[1.5,210,45]})}function init(){map.addSource('metroVolumes',{type:'geojson',data:fc([])});map.addLayer({id:'metroVolumes',type:'fill-extrusion',source:'metroVolumes',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-height':['get','height'],'fill-extrusion-base':['get','base'],'fill-extrusion-opacity':1}});update();lighting();map.on('pitchend',update);map.on('zoomend',update);setInterval(update,100);setInterval(lighting,1000)}window.metroVisuals={set(id,p,angle,m,color){vehicles.set(id,{p,angle,kind:m.kind,cap:m.cap,length:m.length,color})},remove(id){vehicles.delete(id)},clear(){vehicles.clear()}};if(map.isStyleLoaded())init();else map.once('load',init)})();
+(() => {
+    if (!map) return;
+    const fc=features=>({type:'FeatureCollection',features});
+    const feature=(p,l,w,color,height,base=0,angle=0)=>({
+        type:'Feature',properties:{color,height,base},
+        geometry:{type:'Polygon',coordinates:[metroGeo.polygon(p,l,w,angle)]}
+    });
+    let volumesKey, wasNight;
+    function update() {
+        const enabled=map.getPitch()>15&&map.getZoom()>=16;
+        const visibility=enabled?'visible':'none';
+        if (map.getLayoutProperty('metroVolumes','visibility')!==visibility) {
+            map.setLayoutProperty('metroVolumes','visibility',visibility);
+        }
+        if (!enabled) return;
+        const saved=storage.getItem('metroWorld')||'{}';
+        const depots=s.depotPositions||[];
+        const key=saved+'|'+JSON.stringify(depots);
+        if (key===volumesKey) return;
+        volumesKey=key;
+        let world;
+        try {world=JSON.parse(saved)||{}} catch {world={}}
+        const stops=world.stops||[];
+        const headings=new Map();
+        for (const route of world.routes||[]) {
+            if (route.deleted) continue;
+            const ids=route.ids||[];
+            ids.forEach((id,index)=>{
+                if (headings.has(id)) return;
+                const prev=stops[ids[index-1]]||stops[id];
+                const next=stops[ids[index+1]]||stops[id];
+                if (!prev||!next) return;
+                const e=(next[0]-prev[0])*Math.cos(prev[1]*Math.PI/180);
+                headings.set(id,Math.atan2(e,next[1]-prev[1]));
+            });
+        }
+        const features=[];
+        stops.forEach(([lng,lat],id)=>{
+            const heading=headings.get(id)||0;
+            const lngScale=111320*Math.max(.05,Math.cos(lat*Math.PI/180));
+            const p=[lng+Math.cos(heading)*7/lngScale,lat-Math.sin(heading)*7/111320];
+            const angle=heading*180/Math.PI;
+            features.push(feature(p,9,2.5,'#768b9b',2.6,0,angle),feature(p,10,3,'#c7d6df',2.9,2.6,angle));
+        });
+        for (const p of depots) features.push(feature(p,45,24,'#657789',8));
+        map.getSource('metroVolumes').setData(fc(features));
+    }
+    function lighting() {
+        const hour=Number(storage.getItem('metroClock')||'360')/60;
+        const night=hour<6||hour>=20;
+        if (night===wasNight) return;
+        wasNight=night;
+        document.getElementById('map').classList.toggle('metroNight',night);
+        if (map.getLayer('osm')) {
+            map.setPaintProperty('osm','raster-brightness-max',night?.62:1);
+            map.setPaintProperty('osm','raster-saturation',night?-.35:0);
+        }
+        map.setLight({anchor:'viewport',color:night?'#aabde9':'#fff4dc',intensity:night?.35:.65,position:[1.5,210,45]});
+    }
+    function init() {
+        map.addSource('metroVolumes',{type:'geojson',data:fc([])});
+        map.addLayer({id:'metroVolumes',type:'fill-extrusion',source:'metroVolumes',paint:{
+            'fill-extrusion-color':['get','color'],'fill-extrusion-height':['get','height'],
+            'fill-extrusion-base':['get','base'],'fill-extrusion-opacity':1
+        }});
+        update();
+        lighting();
+        map.on('pitchend',update);
+        map.on('zoomend',update);
+        setInterval(()=>{update();lighting()},1000);
+    }
+    if (map.isStyleLoaded()) init();
+    else map.once('load',init);
+})();

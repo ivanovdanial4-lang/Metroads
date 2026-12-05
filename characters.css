@@ -1,1 +1,35 @@
-.characterPortrait{display:none;pointer-events:none;background-image:var(--character-sheet);background-repeat:no-repeat;background-size:300% 200%;background-position:0 0;aspect-ratio:1;width:clamp(125px,16vw,240px);position:absolute;bottom:0;filter:drop-shadow(0 3px 4px #0006);transform-origin:bottom center}.charactersReady .characterPortrait{display:block}.charactersReady #advisor,.charactersReady #tutorial,.charactersReady #mechanic{overflow:visible!important}.charactersReady #advisor,.charactersReady #tutorial{margin-left:clamp(110px,13vw,205px);max-width:calc(100% - 155px)}.charactersReady #mechanic{margin-right:clamp(110px,13vw,205px);max-width:calc(100% - 155px)}#advisor .characterPortrait,#tutorial .characterPortrait{right:100%;margin-right:-1px}#mechanic .characterPortrait{left:100%;margin-left:-1px}#advisor,#tutorial,#mechanic{min-height:90px}#advisor p,#mechanic p,#tutorial p{line-height:1.45;margin:8px 0}.portraitSettings{display:grid;gap:6px;border-top:1px solid #596374;padding-top:8px}.portraitSettings small{font-size:11px;color:#b9c9d8}@keyframes characterSpeak{0%{opacity:.6;transform:translateY(4px)}100%{opacity:1;transform:translateY(0)}}.characterPortrait.speaking{animation:characterSpeak .22s ease-out}@media(max-width:750px){.characterPortrait{width:105px}.charactersReady #advisor,.charactersReady #tutorial{margin-left:87px;width:calc(100% - 110px)}.charactersReady #mechanic{margin-right:87px;width:calc(100% - 110px)}}@media(prefers-reduced-motion:reduce){.characterPortrait.speaking{animation:none}}
+:root{--portrait-width:clamp(125px,16vw,240px)}
+.characterPortrait{
+    display:none;pointer-events:none;background-image:var(--character-sheet);background-repeat:no-repeat;
+    background-size:300% 200%;background-position:0 0;aspect-ratio:1;width:var(--portrait-width);
+    position:absolute;bottom:0;right:100%;margin-right:-1px;
+    filter:drop-shadow(0 3px 4px #0006);transform-origin:bottom center
+}
+.charactersReady .characterPortrait{display:block}
+.charactersReady #advisor,.charactersReady #tutorial,.charactersReady #mechanic{overflow:visible!important}
+.charactersReady #advisor,.charactersReady #mechanic{
+    right:12px;left:auto;margin:0;
+    width:min(340px,calc(100% - var(--portrait-width) - 24px))
+}
+.charactersReady #tutorial{
+    left:calc(var(--portrait-width) + 10px);margin:0;
+    width:min(380px,calc(100% - var(--portrait-width) - 22px))
+}
+.characterPortrait[data-person=passenger]{
+    background-image:url('./passenger.webp');background-size:contain;background-position:center bottom!important
+}
+#advisor[data-mood=happy] .characterPortrait[data-person=passenger]{background-image:url('./passenger-happy.webp')}
+#advisor,#tutorial,#mechanic{min-height:90px}
+#advisor p,#mechanic p,#tutorial p{line-height:1.45;margin:8px 0}
+.portraitSettings{display:grid;gap:6px;border-top:1px solid #596374;padding-top:8px}
+.portraitSettings small{font-size:11px;color:#b9c9d8}
+@keyframes characterSpeak{0%{opacity:.6;transform:translateY(4px)}100%{opacity:1;transform:translateY(0)}}
+.characterPortrait.speaking{animation:characterSpeak .22s ease-out}
+@media(max-width:1050px){
+    #wrap:has(#advisor:not([hidden]),#mechanic:not([hidden])) #tutorial{bottom:165px}
+}
+@media(max-width:750px){
+    :root{--portrait-width:100px}
+    .charactersReady #advisor,.charactersReady #mechanic{padding:9px}
+}
+@media(prefers-reduced-motion:reduce){.characterPortrait.speaking{animation:none}}
