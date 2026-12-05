@@ -1,29 +1,425 @@
-(()=>{if(!map)return;const labels={ru:['Районы','Купить район','Остановка','Линия','Завершить','Отмена','Автобус','Трамвай','Троллейбус','Выберите стартовый район','Нажмите на соседний район','Нажмите на карту в купленном районе','Выберите остановки по порядку','Нужно минимум две остановки','Недостаточно средств','Модели'],en:['Districts','Buy district','Stop','Route','Finish','Cancel','Bus','Tram','Trolleybus','Select starting district','Click an adjacent district','Click inside owned land','Select stops in order','At least two stops required','Insufficient funds','Models'],uk:['Райони','Купити район','Зупинка','Лінія','Завершити','Скасувати','Автобус','Трамвай','Тролейбус','Оберіть початковий район','Натисніть сусідній район','Натисніть у придбаному районі','Оберіть зупинки по черзі','Потрібні дві зупинки','Недостатньо коштів','Моделі'],cs:['Oblasti','Koupit oblast','Zastávka','Linka','Dokončit','Zrušit','Autobus','Tramvaj','Trolejbus','Vyberte počáteční oblast','Klikněte na sousední oblast','Klikněte ve vlastní oblasti','Vyberte zastávky postupně','Nejméně dvě zastávky','Nedostatek peněz','Modely'],pl:['Dzielnice','Kup dzielnicę','Przystanek','Linia','Zakończ','Anuluj','Autobus','Tramwaj','Trolejbus','Wybierz obszar startowy','Kliknij sąsiedni obszar','Kliknij w swoim obszarze','Wybierz kolejno przystanki','Potrzeba dwóch przystanków','Brak środków','Modele'],es:['Distritos','Comprar distrito','Parada','Línea','Terminar','Cancelar','Autobús','Tranvía','Trolebús','Elige zona inicial','Pulsa zona vecina','Pulsa dentro de tu zona','Elige paradas en orden','Mínimo dos paradas','Fondos insuficientes','Modelos'],de:['Gebiete','Gebiet kaufen','Haltestelle','Linie','Fertig','Abbrechen','Bus','Straßenbahn','Oberleitungsbus','Startgebiet wählen','Nachbargebiet anklicken','Eigenes Gebiet anklicken','Haltestellen nacheinander wählen','Mindestens zwei Haltestellen','Nicht genügend Geld','Modelle'],zh:['区域','购买区域','车站','线路','完成','取消','公交车','有轨电车','无轨电车','选择起始区域','点击相邻区域','点击已购区域','依次选择车站','至少两个车站','资金不足','模型']};const tr=i=>(labels[lang]||labels.en)[i];let w={origin:null,owned:[],stops:[],routes:[]};try{Object.assign(w,JSON.parse(storage.getItem('metroWorld')||'{}'))}catch{}let mode='',draft=[],bends=[],editing=-1,busy=false,revision=0;const freeRail=()=>+$('routeType').value===1&&$('railMode').value==='new';const draftPath=()=>draft.flatMap((id,i)=>[...(bends[i]||[]),w.stops[id]]);const railHint=()=>{if(freeRail())$('buildHint').textContent=lang==='ru'?'Выбирайте остановки и нажимайте на карту для изгибов пути.': 'Select stops and click map to add track bends.';else hint(12)};w.stopTypes??=[];const cost=3000000,stopCost=50000;const types=['bus','tram','trolley'];const colors=['#ffad32','#ef5350','#a678ff','#42c9ef','#22996c'];const key=(x,y)=>x+','+y;const steps=()=>[5/(111.32*Math.max(.05,Math.cos(w.origin[1]*Math.PI/180))),5/111.32];function cell(p){const [dx,dy]=steps();return [Math.floor((p[0]-w.origin[0])/dx+.5),Math.floor((p[1]-w.origin[1])/dy+.5)]}function polygon(x,y){const [dx,dy]=steps(),a=w.origin[0]+(x-.5)*dx,b=w.origin[1]+(y-.5)*dy;return [[a,b],[a+dx,b],[a+dx,b+dy],[a,b+dy],[a,b]]}function neighbors(){const n=new Set();for(const k of w.owned){const [x,y]=k.split(',').map(Number);for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const q=key(x+a,y+b);if(!w.owned.includes(q))n.add(q)}}return [...n]}const fc=features=>({type:'FeatureCollection',features});const f=(type,coordinates,properties)=>({type:'Feature',geometry:{type,coordinates},properties});let routeFeatures=[],routesDirty=true,previewTimer,previewSeq=0;
-function drawRoutes(){
-    if(routesDirty){
-        routeFeatures=metroRouteOverlaps.split(w.routes,w.stops).map(({route,points,style,offset,routeIds})=>
-            f('LineString',points,{color:route.color||colors[route.type],metro:route.type===3?1:0,number:route.number,style,offset,routeIds}));
-        routesDirty=false;
+(() => {
+    if (!map) return;
+    const words = {
+        ru:['Строительство','Выбрать стартовый район','Остановки','Маршруты','Районы','Транспорт','Трамвайный путь','Проложить рельсы','Использовать существующие','Готово','Отменить маршрут','Отменить шаг','Сохранить маршрут','Выберите город и переместите карту к месту старта. Первый район бесплатный.','Поставьте остановки, проложите маршрут или купите соседний район.','Кликните по карте, чтобы поставить остановку. Клик по существующей добавит платформу выбранного транспорта.','Платформа добавлена к остановке','Эта остановка уже принимает выбранный транспорт.','Выберите остановки нужного типа на карте по порядку.','Можно кликать между остановками, чтобы проложить изгибы рельсов.','Выбрано остановок','Соседние районы выделены на карте. Нажмите на район, чтобы купить его.','Строительство доступно в ваших районах.','На этой остановке нет платформы выбранного транспорта. Добавьте её в разделе «Остановки».','Недостаточно средств.','Остановка построена','Район куплен','Сохранено','Депо','Нажмите на карту в одном из ваших районов.','Депо построено','Цена платформы','Построение маршрута…','Последней точкой должна быть остановка.','Маршрут должен проходить внутри ваших районов.','Остановки автобуса и троллейбуса должны быть рядом с дорогой.','Сервис прокладки дорог недоступен. Попробуйте ещё раз.','Не удалось найти путь по существующим рельсам.'],
+        en:['Construction','Claim starting district','Stops','Routes','Districts','Transport','Tram tracks','Build tracks','Use existing tracks','Done','Cancel route','Undo step','Save route','Choose a city and move the map to your starting location. The first district is free.','Place stops, build a route, or claim a neighboring district.','Click the map to place a stop. Click an existing stop to add a platform for the selected transport.','Platform added to the stop','This stop already supports the selected transport.','Select stops for this transport in order.','Click between stops to add bends in the track.','Selected stops','Neighboring districts are highlighted. Click a district to buy it.','Build inside your districts.','This stop needs a platform for the selected transport. Add one under Stops.','Insufficient funds.','Stop built','District purchased','Route saved','Depot','Click inside one of your districts.','Depot built','Price per platform','Finding route…','The last point must be at a stop.','The route must stay inside your districts.','Bus and trolleybus stops must be near a road.','Road routing is unavailable. Try again.','Could not route on existing tram tracks.'],
+        uk:['Будівництво','Обрати початковий район','Зупинки','Маршрути','Райони','Транспорт','Трамвайна колія','Прокласти колію','Використати наявну','Готово','Скасувати маршрут','Скасувати крок','Зберегти маршрут','Оберіть місто й перемістіть карту до місця старту. Перший район безплатний.','Поставте зупинки, прокладіть маршрут або придбайте сусідній район.','Натисніть на карту, щоб поставити зупинку. Натисніть на наявну зупинку, щоб додати платформу.','Платформу додано','Зупинка вже підтримує цей транспорт.','Оберіть зупинки цього транспорту по черзі.','Натискайте між зупинками, щоб додати вигини колії.','Обрано зупинок','Натисніть на виділений сусідній район, щоб придбати його.','Будуйте у своїх районах.','На цій зупинці потрібна платформа для обраного транспорту. Додайте її в розділі «Зупинки».','Недостатньо коштів.','Зупинку побудовано','Район придбано','Маршрут збережено','Депо','Натисніть у своєму районі.','Депо побудовано','Ціна платформи','Пошук маршруту…','Остання точка має бути зупинкою.','Маршрут має проходити вашими районами.','Зупинки автобусів і тролейбусів мають бути біля дороги.','Сервіс пошуку доріг недоступний. Спробуйте ще раз.','Не знайдено шлях наявною колією.'],
+        cs:['Stavba','Vybrat výchozí oblast','Zastávky','Trasy','Oblasti','Doprava','Tramvajová trať','Postavit koleje','Použít stávající','Hotovo','Zrušit trasu','Zpět','Uložit trasu',"Vyberte město a přesuňte mapu na výchozí místo. První oblast je zdarma.","Postavte zastávky, vytvořte trasu nebo kupte sousední oblast.","Klikněte na mapu pro novou zastávku. Kliknutím na existující zastávku přidáte nástupiště.","Nástupiště přidáno","Zastávka už tento druh dopravy podporuje.","Vyberte odpovídající zastávky v pořadí.","Kliknutím mezi zastávkami můžete přidat oblouky.","Vybrané zastávky","Kliknutím na zvýrazněnou sousední oblast ji koupíte.","Stavte ve vlastních oblastech.","Tuto zastávku je třeba doplnit o nástupiště pro vybranou dopravu.","Nedostatek peněz.","Zastávka postavena","Oblast zakoupena","Trasa uložena","Depo","Klikněte ve své oblasti.","Depo postaveno","Cena nástupiště","Hledání trasy…","Poslední bod musí být zastávka.","Trasa musí zůstat ve vašich oblastech.","Autobusové a trolejbusové zastávky musí být u silnice.","Vyhledávání silnic není dostupné. Zkuste to znovu.","Trasu po stávajících kolejích se nepodařilo najít."],
+        pl:['Budowa','Wybierz obszar startowy','Przystanki','Trasy','Dzielnice','Transport','Tory tramwajowe','Zbuduj tory','Użyj istniejących','Gotowe','Anuluj trasę','Cofnij krok','Zapisz trasę',"Wybierz miasto i przesuń mapę na miejsce startu. Pierwsza dzielnica jest darmowa.","Zbuduj przystanki, wyznacz trasę lub kup sąsiednią dzielnicę.","Kliknij mapę, by zbudować przystanek. Kliknij istniejący przystanek, by dodać peron.","Dodano peron","Przystanek już obsługuje ten transport.","Wybierz po kolei pasujące przystanki.","Klikaj między przystankami, by dodać zakręty torów.","Wybrane przystanki","Kliknij wyróżnioną sąsiednią dzielnicę, by ją kupić.","Buduj w swoich dzielnicach.","Dodaj na tym przystanku peron dla wybranego transportu.","Brak środków.","Zbudowano przystanek","Kupiono dzielnicę","Zapisano trasę","Zajezdnia","Kliknij w swojej dzielnicy.","Zbudowano zajezdnię","Cena peronu","Wyszukiwanie trasy…","Ostatnim punktem musi być przystanek.","Trasa musi przebiegać przez twoje dzielnice.","Przystanki autobusowe i trolejbusowe muszą być przy drodze.","Wyznaczanie dróg niedostępne. Spróbuj ponownie.","Brak trasy po istniejących torach."],
+        es:['Construcción','Elegir distrito inicial','Paradas','Rutas','Distritos','Transporte','Vía de tranvía','Construir vías','Usar vías existentes','Listo','Cancelar ruta','Deshacer paso','Guardar ruta',"Elige una ciudad y centra el mapa en tu punto de partida. El primer distrito es gratis.","Coloca paradas, crea una ruta o compra un distrito vecino.","Pulsa el mapa para crear una parada. Pulsa una parada existente para añadir una plataforma.","Plataforma añadida","La parada ya admite este transporte.","Selecciona las paradas compatibles por orden.","Pulsa entre paradas para añadir curvas a la vía.","Paradas seleccionadas","Pulsa un distrito vecino resaltado para comprarlo.","Construye dentro de tus distritos.","Añade una plataforma para este transporte a la parada.","Fondos insuficientes.","Parada construida","Distrito comprado","Ruta guardada","Depósito","Pulsa dentro de uno de tus distritos.","Depósito construido","Precio por plataforma","Buscando ruta…","El último punto debe ser una parada.","La ruta debe quedar dentro de tus distritos.","Las paradas de autobús y trolebús deben estar cerca de una carretera.","Servicio de rutas por carretera no disponible. Inténtalo otra vez.","No hay ruta por las vías existentes."],
+        de:['Bauen','Startgebiet wählen','Haltestellen','Routen','Gebiete','Verkehrsmittel','Straßenbahngleise','Gleise bauen','Vorhandene nutzen','Fertig','Route abbrechen','Schritt zurück','Route speichern',"Wähle eine Stadt und verschiebe die Karte zum Startort. Das erste Gebiet ist kostenlos.","Baue Haltestellen, lege eine Route an oder kaufe ein Nachbargebiet.","Klicke auf die Karte für eine neue Haltestelle oder auf eine vorhandene für einen weiteren Bahnsteig.","Bahnsteig hinzugefügt","Die Haltestelle unterstützt dieses Verkehrsmittel bereits.","Wähle passende Haltestellen der Reihe nach.","Klicke zwischen Haltestellen, um Gleiskurven zu setzen.","Ausgewählte Haltestellen","Klicke auf ein markiertes Nachbargebiet, um es zu kaufen.","Baue in deinen Gebieten.","Füge dieser Haltestelle einen Bahnsteig für dieses Verkehrsmittel hinzu.","Nicht genügend Geld.","Haltestelle gebaut","Gebiet gekauft","Route gespeichert","Depot","Klicke in eines deiner Gebiete.","Depot gebaut","Preis pro Bahnsteig","Route wird gesucht…","Der letzte Punkt muss eine Haltestelle sein.","Die Route muss in deinen Gebieten verlaufen.","Bus- und Obushaltestellen müssen nahe an einer Straße liegen.","Straßenrouten sind nicht verfügbar. Versuche es erneut.","Keine Route auf vorhandenen Gleisen gefunden."],
+        zh:['建设','选择起始区域','车站','路线','区域','交通方式','有轨电车轨道','铺设轨道','使用现有轨道','完成','取消路线','撤销一步','保存路线',"选择城市并将地图移至起点。首个区域免费。","建造车站、规划路线或购买相邻区域。","点击地图建站。点击已有车站可添加所选交通方式的站台。","站台已添加","该站已支持所选交通方式。","依次选择合适的车站。","点击两站之间可添加轨道弯道。","已选车站","点击高亮的相邻区域即可购买。","请在已拥有的区域内建设。","请为此站添加所选交通方式的站台。","资金不足。","车站已建成","区域已购买","路线已保存","车库","点击已拥有的区域。","车库已建成","每个站台的价格","正在寻找路线…","最后一个点必须是车站。","路线必须位于已拥有的区域内。","公交和无轨电车站须靠近道路。","道路规划暂不可用，请重试。","无法沿现有轨道规划路线。"]
+    };
+    const t = i => words[lang]?.[i] ?? words.en[i];
+    const cost = {district:3000000,platform:50000,depot:1000000,track:2000};
+    const states = {stop:2,route:3,buy:4,depot:28};
+    const bar = $('buildbar');
+    const transport = $('routeType');
+    const rails = $('railMode');
+    const {colors,kinds} = metroStops;
+    const type = () => Number(transport.value);
+    const freeRail = () => type() === 1 && rails.value === 'new';
+    const w = {origin:null,owned:[],stops:[],stopTypes:[],routes:[]};
+    try { Object.assign(w,JSON.parse(storage.getItem('metroWorld') || '{}')); } catch {}
+    w.stopTypes ??= [];
+
+    let mode = '', draft = [], bends = [], editing = -1;
+    let routeFeatures = [], used = new Map(), routesDirty = true;
+    let previewTimer, previewSeq = 0, pending, notice;
+    const fc = features => ({type:'FeatureCollection',features});
+    const feature = (type,coordinates,properties) => ({type:'Feature',geometry:{type,coordinates},properties});
+    const draftPath = () => draft.flatMap((id,i)=>[...(bends[i] || []),w.stops[id]]);
+    const key = (x,y) => x+','+y;
+    const steps = () => [5/(111.32*Math.max(.05,Math.cos(w.origin[1]*Math.PI/180))),5/111.32];
+    const save = () => storage.setItem('metroWorld',JSON.stringify(w));
+
+    function cell(p) {
+        const [dx,dy] = steps();
+        return [Math.floor((p[0]-w.origin[0])/dx+.5),Math.floor((p[1]-w.origin[1])/dy+.5)];
     }
-    const preview=draft.length>1?[f('LineString',draftPath(),{color:'#fff',style:'normal'})]:[];
-    map.getSource('routes').setData(fc([...routeFeatures,...preview]));
-}
-function draw(){clearTimeout(previewTimer);previewSeq++;metroLineIdentity.assign(w.routes);map.getSource('routePreview')?.setData(fc([]));$('undoStop').disabled=!draft.length;$('finishRoute').disabled=busy||draft.length<2;$('routeType').disabled=editing>=0||busy;$('railMode').disabled=busy;storage.setItem('metroWorld',JSON.stringify(w));if(!map.getSource('districts'))return;map.getSource('districts').setData(fc(w.origin?[...w.owned,...neighbors()].map(k=>f('Polygon',[polygon(...k.split(',').map(Number))],{owned:w.owned.includes(k)?1:0})):[]));map.getSource('stops').setData(fc(w.stops.map((p,i)=>f('Point',p,{id:i,kind:w.stopTypes[i]??-1}))));drawRoutes();$('districtCount').textContent=tr(0)+': '+w.owned.length+' | '+tr(2)+': '+w.stops.length+' | '+tr(3)+': '+w.routes.filter(r=>!r.deleted).length}function init(){for(const id of ['districts','stops','routes','routePreview'])map.addSource(id,{type:'geojson',data:fc([])});map.addLayer({id:'district-fill',type:'fill',source:'districts',paint:{'fill-color':['case',['==',['get','owned'],1],'#29a86b','#d5a34b'],'fill-opacity':.20}});map.addLayer({id:'district-border',type:'line',source:'districts',paint:{'line-color':['case',['==',['get','owned'],1],'#2ee695','#d5a34b'],'line-width':2}});const routePaint={'line-color':['get','color'],'line-width':5};
-const styleIs=style=>['==',['get','style'],style];
-map.addLayer({id:'route-lines',type:'line',source:'routes',filter:['all',styleIs('normal'),['!=',['get','metro'],1]],layout:{'line-join':'round'},paint:routePaint});
-map.addLayer({id:'metro-lines',type:'line',source:'routes',filter:['all',styleIs('normal'),['==',['get','metro'],1]],layout:{'line-join':'round'},paint:{...routePaint,'line-dasharray':[2,2]}});
-map.addLayer({id:'route-crossings',type:'line',source:'routes',filter:styleIs('crossing'),layout:{'line-join':'round'},paint:{...routePaint,'line-dasharray':[.9,.65]}});
-map.addLayer({id:'route-shared',type:'line',source:'routes',filter:styleIs('shared'),layout:{'line-join':'round'},paint:{...routePaint,'line-width':4,'line-offset':['get','offset'],'line-dasharray':[1.4,.85]}});
-if(map.getStyle().glyphs)map.addLayer({id:'route-labels',type:'symbol',source:'routes',filter:['has','number'],layout:{'symbol-placement':'line','text-field':['get','number'],'text-size':13,'symbol-spacing':180},paint:{'text-color':['get','color'],'text-halo-color':'#ffffff','text-halo-width':2}});
-map.addLayer({id:'route-preview',type:'line',source:'routePreview',paint:{'line-color':['get','color'],'line-width':4,'line-dasharray':[2,2]}});map.addLayer({id:'stop-points',type:'circle',source:'stops',paint:{'circle-radius':7,'circle-color':['match',['get','kind'],0,'#ffad32',1,'#ef5350',2,'#a678ff',3,'#42c9ef','#fff'],'circle-stroke-color':'#17212b','circle-stroke-width':3}});for(const [i,symbol] of ['B','T','E','M','H'].entries()){const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;const ctx=canvas.getContext('2d');ctx.fillStyle=colors[i];ctx.beginPath();ctx.roundRect(1,1,30,30,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';if(i>=3){ctx.fillText(symbol,16,17)}else{ctx.fillRect(8,8,16,15);ctx.fillStyle=colors[i];ctx.fillRect(10,10,12,7);ctx.fillStyle='#fff';ctx.fillRect(9,24,4,3);ctx.fillRect(19,24,4,3);if(i===1||i===2){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(12,8);ctx.lineTo(17,3);ctx.lineTo(22,8);ctx.stroke()}}map.addImage('stop-kind-'+i,ctx.getImageData(0,0,32,32),{pixelRatio:1.5})}map.addLayer({id:'stop-icons',type:'symbol',source:'stops',filter:['>=',['get','kind'],0],layout:{'icon-image':['concat','stop-kind-',['to-string',['get','kind']]],'icon-allow-overlap':true}});draw()}if(map.isStyleLoaded())init();else map.once('load',init);function hint(i){$('buildHint').textContent=tr(i)}function refresh(){for(const e of document.querySelectorAll('[data-b]'))e.textContent=tr(+e.dataset.b);$('buyDistrict').textContent=tr(1)+' · '+money(cost);$('buildStop').textContent=tr(2)+' · '+money(stopCost);draw()}$('lang').addEventListener('change',refresh);document.addEventListener('currencyChanged',refresh);$('select').onclick=()=>{if(w.origin){hint(10);return}const c=map.getCenter();w.origin=[c.lng,c.lat];w.owned=['0,0'];draw();hint(10)};$('buyDistrict').onclick=()=>{mode='buy';hint(w.origin?10:9)};$('buildStop').onclick=()=>{mode='stop';hint(w.origin?11:9)};$('buildRoute').onclick=()=>{revision++;editing=-1;mode='route';draft=[];bends=[];railHint();draw()};$('cancelBuild').onclick=()=>{revision++;editing=-1;mode='';draft=[];bends=[];$('buildHint').textContent='';draw()};$('finishRoute').onclick=async()=>{if(busy)return;if(draft.length<2){hint(13);return}if(freeRail()&&bends[draft.length]?.length){$('buildHint').textContent=lang==='ru'?'Завершите путь на остановке.':'Finish track at a stop.';return}const ids=[...draft],type=+$('routeType').value,button=$('finishRoute');button.disabled=true;busy=true;$('routeType').disabled=$('railMode').disabled=true;const token=revision;try{let path=[],pendingTrack=0;const pts=ids.map(i=>w.stops[i]);const railMode=$('railMode').value;if(ids.some(i=>w.stopTypes[i]!=null&&w.stopTypes[i]!==4&&w.stopTypes[i]!==type))throw Error('Incompatible stop type');if(type===3){path=pts}else if(type===1&&railMode==='new'){path=draftPath()}else{if(type===1&&$('railMode').value==='existing'){path=await metroRail.route(pts)}else{const coords=pts.map(p=>p.join(',')).join(';');const res=await fetch('https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson&steps=false');if(!res.ok)throw Error('Routing unavailable');const data=await res.json();path=data.routes?.[0]?.geometry?.coordinates;if(!path||path.length<2)throw Error('No road route');if(data.waypoints?.some(p=>p.distance>80))throw Error('Stops must be near roads');}}if(token!==revision)return;if(path.length<2||!metroRail.inside(path,p=>w.owned.includes(key(...cell(p)))))throw Error('Route leaves owned districts');if(type===1&&railMode==='new'){let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot((path[i][0]-path[i-1][0])*111320*Math.cos(path[i][1]*Math.PI/180),(path[i][1]-path[i-1][1])*111320);const old=editing>=0?w.routes[editing]:null;const previous=old?.paidTrack||0;const price=Math.max(0,Math.round(length*2000)-previous);if(s.cash<price)throw Error(tr(14));if(!confirm(tr(3)+' · '+money(price)))return;s.cash-=price;render();if(editing>=0)w.routes[editing].paidTrack=previous+price;else pendingTrack=price}routesDirty=true;if(editing>=0){Object.assign(w.routes[editing],{type,ids,path,railMode:type===1?railMode:undefined,bends:type===1&&railMode==='new'?bends:undefined,revision:(w.routes[editing].revision||0)+1});editing=-1}else{w.routes.push({type,ids,path,railMode:type===1?railMode:undefined,bends:type===1&&railMode==='new'?bends:undefined,paidTrack:pendingTrack,revision:1});draw();document.dispatchEvent(new CustomEvent('routeBuilt',{detail:{index:w.routes.length-1,number:w.routes.at(-1).number}}))}draft=[];bends=[];mode='';draw();document.dispatchEvent(new Event('routesChanged'))}catch(e){$('buildHint').textContent=e.message}finally{busy=false;draw()}};map.on('mousemove',e=>{const src=map.getSource('routePreview');if(!src||busy||mode!=='route'||!draft.length)return;const p=[e.lngLat.lng,e.lngLat.lat];const start=(freeRail()?bends[draft.length]?.at(-1):null)||w.stops[draft.at(-1)],type=+$('routeType').value,seq=++previewSeq;src.setData(fc([f('LineString',[start,p],{color:colors[type]})]));clearTimeout(previewTimer);if(type===1&&freeRail()){const points=[...draftPath(),...(bends[draft.length]||[]),p];$('buildHint').textContent=money(Math.round(metroRail.length(points)*2000));return}if(type===3||type===1)return;previewTimer=setTimeout(async()=>{try{const res=await fetch('https://router.project-osrm.org/route/v1/driving/'+start.join(',')+';'+p.join(',')+'?overview=full&geometries=geojson');const path=(await res.json()).routes?.[0]?.geometry?.coordinates;if(seq!==previewSeq||mode!=='route'||busy||w.stops[draft.at(-1)]!==start||!path)return;src.setData(fc([f('LineString',path,{color:colors[type]})]));}catch{}},700)});map.on('click',e=>{if(busy)return;if(!mode||$('buildbar').hidden){
-    document.dispatchEvent(new CustomEvent('metroMapInspect',{detail:e}));
-    return;
-}if(!w.origin)return;const p=[e.lngLat.lng,e.lngLat.lat],k=key(...cell(p));if(mode==='buy'){if(!neighbors().includes(k))return;if(s.cash<cost){hint(14);return}s.cash-=cost;w.owned.push(k);render();draw();document.dispatchEvent(new Event('districtBought'))}else if(mode==='stop'){if(!w.owned.includes(k))return;const price=$('hubMode').checked?200000:stopCost;if(s.cash<price){hint(14);return}s.cash-=price;w.stopTypes[w.stops.length]=$('hubMode').checked?4:+$('routeType').value;w.stops.push(p);render();draw()}else if(mode==='route'){const hits=map.queryRenderedFeatures(e.point,{layers:['stop-points']});if(!hits.length){if(freeRail()&&draft.length&&w.owned.includes(k)){(bends[draft.length]||=[]).push(p);draw();const src=map.getSource('routePreview');src?.setData(fc([f('LineString',[w.stops[draft.at(-1)],...bends[draft.length]],{color:colors[1]})]));}return}const i=+hits[0].properties.id;if(w.stopTypes[i]!=null&&w.stopTypes[i]!==4&&w.stopTypes[i]!==+$('routeType').value)return;if(draft.at(-1)!==i)draft.push(i);draw()}});document.addEventListener('lineEdit',e=>{if(busy)return;const {event,index,name,key,value}=e.detail,r=w.routes[index];if(!r||r.deleted)return;if(event==='service'){
-    if(!['peak','regular'].includes(key))return;
-    if(metroService.interval(value)!==value)return;
-    r.service={...r.service,[key]:value};
-    storage.setItem('metroWorld',JSON.stringify(w));
-    document.dispatchEvent(new Event('lineServiceChanged'));
-    return;
-}
-if(event==='rename')r.name=name;else if(event==='color'&&/^#[0-9a-f]{6}$/i.test(name)){r.color=name;routesDirty=true;}else if(event==='focus'){const pts=r.path||r.ids.map(i=>w.stops[i]);if(pts.length){const bounds=new maplibregl.LngLatBounds(pts[0],pts[0]);pts.forEach(p=>bounds.extend(p));map.fitBounds(bounds,{padding:70,maxZoom:16})}}else if(event==='delete'){r.deleted=true;routesDirty=true;draw();document.dispatchEvent(new CustomEvent('lineRemoved',{detail:index}))}else if(event==='extend'||event==='edit'){editing=index;mode='route';draft=event==='edit'?[]:[...r.ids];bends=event==='edit'?[]:JSON.parse(JSON.stringify(r.bends||[]));$('routeType').value=r.type;if(r.type===1)$('railMode').value=r.railMode||'new';railHint()}draw();document.dispatchEvent(new Event('routesChanged'))});$('undoStop').onclick=()=>{if(busy)return;if(bends[draft.length]?.length)bends[draft.length].pop();else{bends.length=Math.max(0,draft.length);draft.pop()}draw()};$('routeType').addEventListener('change',()=>{if(mode!=='route'||busy)return;draft=[];bends=[];railHint();draw()});$('railMode').addEventListener('change',()=>{revision++;if(!busy&&mode==='route'){bends=[];railHint();draw()}});refresh();})();
+    function polygon(x,y) {
+        const [dx,dy] = steps(), a=w.origin[0]+(x-.5)*dx, b=w.origin[1]+(y-.5)*dy;
+        return [[a,b],[a+dx,b],[a+dx,b+dy],[a,b+dy],[a,b]];
+    }
+    function neighbors() {
+        const result = new Set();
+        for (const k of w.owned) {
+            const [x,y] = k.split(',').map(Number);
+            for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+                const next = key(x+a,y+b);
+                if (!w.owned.includes(next)) result.add(next);
+            }
+        }
+        return [...result];
+    }
+
+    function syncControls() {
+        $('map').classList.toggle('constructionActive',Boolean(mode)&&!bar.hidden);
+        $('buildTitle').textContent = t(states[mode] ?? 0);
+        $('districtCount').textContent = t(4)+' '+w.owned.length+' · '+t(2)+' '+w.stops.length;
+        $('buildChoices').hidden = Boolean(mode);
+        $('buildControls').hidden = !mode;
+        $('select').hidden = Boolean(w.origin);
+        for (const id of ['buildStop','buildRoute','buyDistrict']) $(id).hidden = !w.origin;
+        $('buildTransport').hidden = mode!=='stop' && mode!=='route';
+        $('buildRail').hidden = mode!=='route' || type()!==1;
+        transport.disabled = editing>=0 || Boolean(pending);
+        rails.disabled = Boolean(pending);
+        $('buildProgress').hidden = mode!=='route';
+        $('buildProgress').textContent = t(20)+' '+draft.length;
+        $('undoStop').hidden = mode!=='route' || !draft.length;
+        $('undoStop').disabled = Boolean(pending);
+        $('finishRoute').hidden = mode!=='route';
+        $('finishRoute').disabled = Boolean(pending) || new Set(draft).size<2;
+        $('cancelBuild').textContent = t(mode==='route' ? 10 : 9);
+        syncCost();
+        const fallback = !w.origin ? 13 : mode==='route' ? 18 : mode==='stop' ? 15 : mode==='buy' ? 21 : mode==='depot' ? 29 : 14;
+        const hint = $('buildHint');
+        hint.dataset.tone = notice?.tone || '';
+        // Avoid announcing the same hint again while dragging the route preview.
+        const message = notice ? t(notice.key)+(notice.detail ? ' · '+notice.detail : '') :
+            t(fallback)+(mode==='route' && freeRail() ? ' '+t(19) : '');
+        if (hint.textContent!==message) hint.textContent = message;
+    }
+
+    function trackPrice(points) {
+        return Math.max(0,Math.round(metroRail.length(points)*cost.track)-(w.routes[editing]?.paidTrack||0));
+    }
+
+    function syncCost(trackPath) {
+        const label=$('buildCost');
+        const fixed=mode==='stop'?cost.platform:mode==='buy'?cost.district:mode==='depot'?cost.depot:null;
+        const path=mode==='route' && freeRail() ? trackPath||[...draftPath(),...(bends[draft.length]||[])] : [];
+        const price=path.length>1?trackPrice(path):fixed;
+        label.hidden=price===null;
+        label.textContent=price===null?'':(path.length>1?t(7)+' · ':mode==='stop'?t(31)+' · ':'')+money(price);
+    }
+
+    function setNotice(key,tone='',detail='') {
+        notice = {key,tone,detail};
+        syncControls();
+    }
+
+    function clearPreview() {
+        clearTimeout(previewTimer);
+        previewSeq++;
+        map.getSource('routePreview')?.setData(fc([]));
+    }
+
+    function draw() {
+        clearPreview();
+        syncControls();
+        if (!map.getSource('districts')) return;
+        const districts = w.origin ? [...w.owned,...neighbors()].map(k =>
+            feature('Polygon',[polygon(...k.split(',').map(Number))],{owned:w.owned.includes(k)?1:0})) : [];
+        map.getSource('districts').setData(fc(districts));
+        if (routesDirty) {
+            used = metroStops.usedModes(w.routes);
+            routeFeatures = metroRouteOverlaps.split(w.routes,w.stops).map(({route,points,style,offset,routeIds}) =>
+                feature('LineString',points,{color:route.color||colors[route.type],metro:route.type===3?1:0,
+                    number:route.number,style,offset,routeIds}));
+            routesDirty = false;
+        }
+        const selected = new Set(draft);
+        const stops = w.stops.map((point,id) => {
+            const mask = metroStops.mask(metroStops.modes(w.stopTypes[id],used.get(id)));
+            return feature('Point',point,{id,mask,chosen:selected.has(id)});
+        });
+        map.getSource('stops').setData(fc(stops));
+        const preview = draft.length>1 ? [feature('LineString',draftPath(),{color:'#fff',style:'normal'})] : [];
+        map.getSource('routes').setData(fc([...routeFeatures,...preview]));
+    }
+
+    function init() {
+        for (const id of ['districts','stops','routes','routePreview']) map.addSource(id,{type:'geojson',data:fc([])});
+        const districtColor=['case',['==',['get','owned'],1],'#2ee695','#d5a34b'];
+        map.addLayer({id:'district-fill',type:'fill',source:'districts',paint:{'fill-color':districtColor,'fill-opacity':.20}});
+        map.addLayer({id:'district-border',type:'line',source:'districts',paint:{'line-color':districtColor,'line-width':2}});
+        const line=(id,filter,paint)=>map.addLayer({id,type:'line',source:'routes',filter,layout:{'line-join':'round'},
+            paint:{'line-color':['get','color'],'line-width':5,...paint}});
+        const style=s=>['==',['get','style'],s];
+        line('route-lines',['all',style('normal'),['!=',['get','metro'],1]]);
+        line('metro-lines',['all',style('normal'),['==',['get','metro'],1]],{'line-dasharray':[2,2]});
+        line('route-crossings',style('crossing'),{'line-dasharray':[.9,.65]});
+        line('route-shared',style('shared'),{'line-width':4,'line-offset':['get','offset'],'line-dasharray':[1.4,.85]});
+        if(map.getStyle().glyphs)map.addLayer({id:'route-labels',type:'symbol',source:'routes',filter:['has','number'],
+            layout:{'symbol-placement':'line','text-field':['get','number'],'text-size':13,'symbol-spacing':180},
+            paint:{'text-color':['get','color'],'text-halo-color':'#ffffff','text-halo-width':2}});
+        map.addLayer({id:'route-preview',type:'line',source:'routePreview',
+            paint:{'line-color':['get','color'],'line-width':4,'line-dasharray':[2,2]}});
+        map.addLayer({id:'stop-points',type:'circle',source:'stops',paint:{
+            'circle-radius':['case',['get','chosen'],14,6],
+            'circle-color':['case',['get','chosen'],'#83dbc2','#e1e8ed'],
+            'circle-stroke-color':'#17212b','circle-stroke-width':2
+        }});
+        metroStops.addIcons(map);
+        map.addLayer({id:'stop-icons',type:'symbol',source:'stops',filter:['>', ['get','mask'],0],layout:{
+            'icon-image':['concat','platforms-',['to-string',['get','mask']]],
+            'icon-size':['interpolate',['linear'],['zoom'],10,.72,15,1],
+            'icon-allow-overlap':true,'icon-ignore-placement':true
+        }});
+        draw();
+    }
+
+    function refresh() {
+        const current = type(), track = rails.value || 'new';
+        transport.replaceChildren(...kinds.map(i=>new Option(metroStops.name(i),i)));
+        transport.value = kinds.includes(current) ? current : 0;
+        rails.replaceChildren(new Option(t(7),'new'),new Option(t(8),'existing'));
+        rails.value = track;
+        for (const [id,i] of Object.entries({select:1,buildStop:2,buildRoute:3,buyDistrict:4,
+            buildTransportLabel:5,buildRailLabel:6,undoStop:11,finishRoute:12})) $(id).textContent=t(i);
+        syncControls();
+    }
+
+    function begin(next) {
+        pending?.abort();
+        pending = null;
+        mode = next;
+        editing = -1;
+        draft = [];
+        bends = [];
+        notice = null;
+        if(next) {
+            bar.hidden = false;
+            window.metroServiceMap?.close();
+        }
+        draw();
+    }
+
+    function buildStop(point, district, hit) {
+        // Preserve the existing station ID even if the click lands on the side of its icon.
+        const nearby = hit ?? w.stops.findIndex(p=>metroRail.dist(p,point)<8);
+        const exists = nearby>=0;
+        const id = exists ? nearby : w.stops.length;
+        if (!w.owned.includes(exists ? key(...cell(w.stops[id])) : district)) return setNotice(22,'error');
+        const prior = metroStops.modes(w.stopTypes[id],used.get(id));
+        if (prior.includes(type())) return setNotice(17);
+        if (s.cash<cost.platform) return setNotice(24,'error');
+        s.cash -= cost.platform;
+        if (!exists) w.stops.push(point);
+        w.stopTypes[id] = [...prior,type()].sort((a,b)=>a-b);
+        save();
+        render();
+        setNotice(exists ? 16 : 25,'success',metroStops.name(type()));
+        draw();
+        document.dispatchEvent(new Event('stopsChanged'));
+    }
+
+    async function roadPath(points, signal) {
+        const url='https://router.project-osrm.org/route/v1/driving/'+points.map(p=>p.join(',')).join(';')+
+            '?overview=full&geometries=geojson&steps=false';
+        const response=await fetch(url,{signal});
+        if(!response.ok)throw Error('Routing unavailable');
+        return response.json();
+    }
+
+    async function finishRoute() {
+        if(pending || new Set(draft).size<2) return;
+        if(freeRail() && bends[draft.length]?.length) return setNotice(33,'error');
+        const ids=[...draft], kind=type(), track=rails.value, free=freeRail();
+        if(ids.some(id=>!metroStops.supports(w.stopTypes[id],kind,used.get(id)))) return setNotice(23,'error');
+        const points=ids.map(id=>w.stops[id]);
+        const request=new AbortController();
+        pending=request;
+        setNotice(32);
+        let error=kind===1 ? 37 : 36;
+        try {
+            let path=points;
+            if(free) path=draftPath();
+            else if(kind===1) path=await metroRail.route(points);
+            else if(kind!==3){
+                const result=await roadPath(points,request.signal);
+                path=result.routes?.[0]?.geometry?.coordinates;
+                if(result.waypoints?.some(p=>p.distance>80)){error=35;throw Error('Stops too far from roads')}
+            }
+            if(pending!==request) return;
+            if(!path || path.length<2)throw Error('Empty path');
+            if(!metroRail.inside(path,p=>w.owned.includes(key(...cell(p))))){
+                error=34;
+                throw Error('Route leaves districts');
+            }
+            const previous=w.routes[editing];
+            let trackCost=previous?.paidTrack||0;
+            if(free){
+                const price=trackPrice(path);
+                if(s.cash<price){error=24;throw Error('Insufficient funds')}
+                if(price && !confirm(t(12)+' · '+money(price))){notice=null;return}
+                s.cash-=price;
+                trackCost+=price;
+                render();
+            }
+            const data={type:kind,ids,path,railMode:kind===1?track:undefined,bends:free?bends:undefined,
+                paidTrack:trackCost,revision:(previous?.revision||0)+1};
+            const index=previous?editing:w.routes.length;
+            if(previous)Object.assign(previous,data);
+            else w.routes.push(data);
+            metroLineIdentity.assign(w.routes);
+            routesDirty=true;
+            save();
+            pending=null;
+            begin('');
+            setNotice(27,'success',w.routes[index].number);
+            if(!previous)document.dispatchEvent(new CustomEvent('routeBuilt',{detail:{index,number:w.routes[index].number}}));
+            document.dispatchEvent(new Event('routesChanged'));
+        } catch {
+            if(pending===request) setNotice(error,'error');
+        } finally {
+            if(pending===request) {
+                pending=null;
+                draw();
+            }
+        }
+    }
+
+    map.on('click',e=>{
+        if(!$('mainMenu').hidden) return;
+        if(!mode || bar.hidden) {
+            document.dispatchEvent(new CustomEvent('metroMapInspect',{detail:e}));
+            return;
+        }
+        if(!w.origin || pending) return;
+        const p=[e.lngLat.lng,e.lngLat.lat], district=key(...cell(p));
+        if(mode==='buy'){
+            if(!neighbors().includes(district)) return setNotice(21,'error');
+            if(s.cash<cost.district) return setNotice(24,'error');
+            s.cash-=cost.district;
+            w.owned.push(district);
+            render();save();draw();setNotice(26,'success');
+            document.dispatchEvent(new Event('districtBought'));
+        } else if(mode==='stop'){
+            buildStop(p,district,metroStops.hit(map,e.point));
+        } else if(mode==='depot'){
+            if(!w.owned.includes(district)) return setNotice(22,'error');
+            if(s.cash<cost.depot) return setNotice(24,'error');
+            s.cash-=cost.depot;
+            (s.depotPositions||=[]).push(p);
+            s.depots=s.depotPositions.length;
+            render();begin('');setNotice(30,'success');
+            document.dispatchEvent(new Event('depotBuilt'));
+        } else {
+            const id=metroStops.hit(map,e.point);
+            if(id===null){
+                if(freeRail() && draft.length && w.owned.includes(district)){
+                    (bends[draft.length]||=[]).push(p);
+                    notice=null;
+                    draw();
+                    showPreview([w.stops[draft.at(-1)],...bends[draft.length]]);
+                }
+                return;
+            }
+            if(!metroStops.supports(w.stopTypes[id],type(),used.get(id))) return setNotice(23,'error');
+            if(draft.at(-1)!==id){
+                draft.push(id);
+                notice=null;
+                draw();
+            }
+        }
+    });
+
+    function showPreview(path) {
+        map.getSource('routePreview')?.setData(fc([feature('LineString',path,{color:colors[type()]})]));
+    }
+    map.on('mousemove',e=>{
+        if(bar.hidden || pending || mode!=='route' || !draft.length) return;
+        const p=[e.lngLat.lng,e.lngLat.lat];
+        const start=(freeRail() ? bends[draft.length]?.at(-1) : null)||w.stops[draft.at(-1)];
+        const seq=++previewSeq;
+        showPreview([start,p]);
+        clearTimeout(previewTimer);
+        if(freeRail())syncCost([...draftPath(),...(bends[draft.length]||[]),p]);
+        if(type()===0 || type()===2) previewTimer=setTimeout(async()=>{
+            try {
+                const result=await roadPath([start,p]);
+                const path=result.routes?.[0]?.geometry?.coordinates;
+                if(seq===previewSeq && mode==='route' && !bar.hidden && !pending && path) showPreview(path);
+            } catch {}
+        },700);
+    });
+
+    $('select').onclick=()=>{
+        if(w.origin)return;
+        const center=map.getCenter();
+        w.origin=[center.lng,center.lat];
+        w.owned=['0,0'];
+        save();draw();
+        if(map.getZoom()<14)map.easeTo({zoom:14});
+    };
+    for(const [id,next] of [['buildStop','stop'],['buildRoute','route'],['buyDistrict','buy']]) $(id).onclick=()=>begin(next);
+    $('cancelBuild').onclick=()=>begin('');
+    document.addEventListener('startRouteBuild',()=>begin(w.origin?'route':''));
+    $('finishRoute').onclick=finishRoute;
+    $('undoStop').onclick=()=>{
+        if(pending)return;
+        if(bends[draft.length]?.length)bends[draft.length].pop();
+        else {
+            bends.length=draft.length;
+            draft.pop();
+        }
+        notice=null;
+        draw();
+    };
+    transport.onchange=()=>{
+        if(mode==='route'){draft=[];bends=[]}
+        notice=null;
+        draw();
+    };
+    rails.onchange=()=>{bends=[];notice=null;draw()};
+    $('depotBuy').onclick=()=>{
+        $('finance').hidden=true;
+        if($('depotPanel'))$('depotPanel').hidden=true;
+        begin(w.origin?'depot':'');
+        bar.hidden=false;
+    };
+    new MutationObserver(()=>{
+        if(bar.hidden)clearPreview();
+        syncControls();
+    }).observe(bar,{attributes:true,attributeFilter:['hidden']});
+
+    document.addEventListener('lineEdit',e=>{
+        if(pending)return;
+        const {event,index,name,key,value}=e.detail, route=w.routes[index];
+        if(!route || route.deleted)return;
+        if(event==='focus'){
+            const points=route.path||route.ids.map(i=>w.stops[i]);
+            if(!points.length)return;
+            const bounds=new maplibregl.LngLatBounds(points[0],points[0]);
+            points.forEach(p=>bounds.extend(p));
+            map.fitBounds(bounds,{padding:70,maxZoom:16});
+            return;
+        }
+        if(event==='service'){
+            if(!['peak','regular'].includes(key) || metroService.interval(value)!==value)return;
+            route.service={...route.service,[key]:value};
+            save();
+            document.dispatchEvent(new Event('lineServiceChanged'));
+            return;
+        }
+        if(event==='extend' || event==='edit'){
+            begin('route');
+            editing=index;
+            draft=event==='edit'?[]:[...route.ids];
+            bends=event==='edit'?[]:JSON.parse(JSON.stringify(route.bends||[]));
+            transport.value=route.type;
+            if(route.type===1)rails.value=route.railMode||'new';
+            draw();
+            return;
+        }
+        if(event==='rename') route.name=name;
+        else if(event==='color' && /^#[0-9a-f]{6}$/i.test(name)) route.color=name;
+        else if(event==='delete') route.deleted=true;
+        else return;
+        routesDirty=true;
+        save();draw();
+        if(event==='delete')document.dispatchEvent(new CustomEvent('lineRemoved',{detail:index}));
+        document.dispatchEvent(new Event('routesChanged'));
+    });
+
+    $('lang').addEventListener('change',refresh);
+    document.addEventListener('currencyChanged',syncControls);
+    metroLineIdentity.assign(w.routes);
+    save();
+    refresh();
+    if(map.isStyleLoaded())init();
+    else map.once('load',init);
+})();

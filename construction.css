@@ -1,0 +1,55 @@
+#buildbar{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:8px!important;flex:none;
+    padding:10px 14px!important;background:#222a38;border-top:1px solid #495568;
+    box-shadow:0 -4px 16px #0e162328;overflow:visible
+}
+.buildHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.buildHeading strong{font-size:14px}
+#districtCount,#buildCost,#buildProgress{color:#c3cedd;font-size:12px;white-space:normal}
+.buildChoices,.buildControls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:7px}
+#buildbar .buildChoices button,#buildbar .buildControls button,#buildbar .buildControls select{
+    min-height:36px;padding:6px 10px
+}
+#buildbar .buildChoices #select,#buildbar #finishRoute{
+    background:#68629e;border-color:#aaa4e2
+}
+#buildbar .buildControls label{display:grid;gap:3px;color:#c3cedd;font-size:11px}
+#buildbar .buildControls label select{font-size:13px;width:auto}
+#buildbar #buildCost,#buildbar #buildProgress{align-self:center}
+#buildHint{margin:0;min-height:1em;font-size:12px;line-height:1.35;color:#ccd5e5}
+#buildHint[data-tone=error]{color:#ffb6a8}
+#buildHint[data-tone=success]{color:#a7e4c4}
+.stopModes{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 3px}
+.stopModeBadge{display:inline-flex;align-items:center;gap:5px;border:1px solid #4f6577;border-radius:5px;padding:2px 6px;font-size:11px}
+.stopModeBadge::before{content:'';width:7px;height:7px;border-radius:2px;background:var(--mode-color)}
+@media(max-width:750px){
+    #buildbar{padding:7px 8px!important;gap:5px!important}
+    #buildbar .buildChoices,#buildbar .buildControls{gap:5px}
+    #buildbar .buildChoices button,#buildbar .buildControls button,#buildbar .buildControls select{
+        min-height:33px;padding:4px 7px;font-size:12px
+    }
+    #districtCount{font-size:10px;text-align:right}
+    #buildHint{font-size:11px}
+}
+#hudSpeed select{width:auto;min-width:50px;font-variant-numeric:tabular-nums}
+#sideNav .navMore{margin-top:4px;padding-top:8px;border-top:1px solid #495568}
+#sideNav .navMore summary{padding:7px 10px;cursor:pointer;font-size:12px}
+#sideNav .navMore.has-active summary{color:#e0d9ff;border-color:#a29bdc}
+#sideNav .navExtra{display:grid;gap:6px;margin-top:6px}
+@media(max-width:750px){
+    :root{--nav:63px}
+    #sideNav button[data-tab]{flex-direction:column;gap:3px;padding:5px 2px;text-align:center;min-height:44px}
+    #sideNav button[data-tab] svg{width:18px;height:18px}
+    #sideNav button[data-tab] span{display:block;font-size:9px;overflow-wrap:anywhere}
+    #sideNav .navMore summary{padding:6px 4px;font-size:11px}
+    #hudSpeed select{min-height:31px;padding:4px 6px}
+}
+.lineToolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:5px}
+.lineToolbar #newRoute{background:#615b91;border-color:#a29bdc}
+.lineManage summary{display:flex;align-items:center;gap:6px;cursor:pointer;padding:7px;font-size:12px}
+.lineManage summary::before{content:'▸';color:#b1bad3}
+.lineManage[open] summary::before{content:'▾'}
+.lineManage[open] .lineService,.lineManage[open] .lineActions{margin-top:7px}
+.lineManage .lineDelete{color:#ffb6a8}
+#map{isolation:isolate}
+#map.constructionActive .mapRouteBadge{pointer-events:none;opacity:.65}
