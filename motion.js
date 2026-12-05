@@ -94,6 +94,14 @@
         return Math.max(0,(peak-speed)/acceleration) + peak/braking + Math.max(0,distance-accelerating-brakingDistance)/max;
     }
 
+    function cycleTime(g, max, terminalWait) {
+        let travel=0;
+        for(let i=1;i<g.targets.length;i++){
+            travel+=travelTime(g.targets[i]-g.targets[i-1],0,max)+dwell;
+        }
+        return 2*(travel+terminalWait);
+    }
+
     function eta(s,g,positions,max,terminalDelay) {
         if (!positions.length) return Infinity;
         let {pos,dir,velocity} = s;
@@ -133,5 +141,5 @@
         return {point,angle};
     }
 
-    window.metroMotion={build,step,eta,sample};
+    window.metroMotion={build,step,eta,sample,cycleTime};
 })();

@@ -1,0 +1,40 @@
+.lineService{grid-template-columns:1fr}
+.lineService .dispatcherToggle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650}
+.dispatcherToggle input{width:17px;height:17px;min-height:0;margin:0;accent-color:#a29bdc}
+.dispatcherManual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:7px}
+.dispatcherManual input{width:100%;font-size:13px;min-height:32px}
+.dispatcherNotice{font-size:11px;color:#c4cfe0;line-height:1.4}
+#depotInfo>small{display:block;color:#bbc7d7;line-height:1.35}
+.depotUpgradeCard{display:grid;gap:5px;margin:9px 0;padding:9px;background:#293344;border:1px solid #576377;border-radius:8px}
+.depotUpgradeCard small{color:#c4cfde}
+.depotUpgradeCard button{width:fit-content;font-size:12px}
+#hudWeather summary{text-align:center;font-variant-numeric:tabular-nums}
+#weatherPanel{min-width:195px}
+#weatherPanel small{color:#becadc}
+#weatherOverlay{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+#weatherOverlay[data-weather=rain],#weatherOverlay[data-weather=downpour]{background:#263e5623}
+#weatherOverlay[data-weather=fog]{background:linear-gradient(180deg,#c1d3e447,#c1d3e411 65%)}
+#weatherOverlay[data-weather=snow],#weatherOverlay[data-weather=snowfall]{background:#c3d9ee20}
+#weatherOverlay[data-weather=rain]::after,#weatherOverlay[data-weather=downpour]::after{
+    content:'';position:absolute;inset:-130px;opacity:.36;
+    background:
+        repeating-linear-gradient(109deg,transparent 0 46px,#c3d9f285 47px,transparent 48px 83px);
+    mask-image:repeating-linear-gradient(13deg,transparent 0 65px,#000 67px 77px,transparent 79px 142px);
+    animation:weatherFall .78s linear infinite
+}
+#weatherOverlay[data-weather=downpour]::after{opacity:.68}
+#weatherOverlay[data-weather=snow]::after,#weatherOverlay[data-weather=snowfall]::after{
+    content:'';position:absolute;inset:-130px;opacity:.5;
+    background:radial-gradient(circle,#fff 1px,transparent 2px) 2px 9px / 47px 47px,
+        radial-gradient(circle,#e5f4ff 1.5px,transparent 2.4px) 6px 12px / 73px 73px;
+    animation:weatherFall 5s linear infinite
+}
+#weatherOverlay[data-weather=snowfall]::after{opacity:.8}
+@keyframes weatherFall{to{transform:translate(-25px,100px)}}
+@media(max-width:750px){
+    #hudWeather summary{padding:5px 6px;font-size:11px;min-height:31px}
+}
+@media(prefers-reduced-motion:reduce){
+    #weatherOverlay::after{animation:none!important}
+}
+#hudWeather[open]{z-index:2}

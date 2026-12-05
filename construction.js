@@ -293,8 +293,7 @@
             if(!w.owned.includes(district)) return setNotice(22,'error');
             if(s.cash<cost.depot) return setNotice(24,'error');
             s.cash-=cost.depot;
-            (s.depotPositions||=[]).push(p);
-            s.depots=s.depotPositions.length;
+            metroDepots.add(s,p);
             render();begin('');setNotice(30,'success');
             document.dispatchEvent(new Event('depotBuilt'));
         } else {
@@ -343,6 +342,7 @@
         w.origin=[center.lng,center.lat];
         w.owned=['0,0'];
         save();draw();
+        document.dispatchEvent(new Event('startingDistrictClaimed'));
         if(map.getZoom()<14)map.easeTo({zoom:14});
     };
     for(const [id,next] of [['buildStop','stop'],['buildRoute','route'],['buyDistrict','buy']]) $(id).onclick=()=>begin(next);
@@ -377,9 +377,8 @@
     }).observe(bar,{attributes:true,attributeFilter:['hidden']});
 
     document.addEventListener('lineEdit',e=>{
-        if(pending)return;
         const {event,index,name,key,value}=e.detail, route=w.routes[index];
-        if(!route || route.deleted)return;
+        if(!route || route.deleted || (pending&&event!=='service'))return;
         if(event==='focus'){
             const points=route.path||route.ids.map(i=>w.stops[i]);
             if(!points.length)return;
@@ -389,7 +388,8 @@
             return;
         }
         if(event==='service'){
-            if(!['peak','regular'].includes(key) || metroService.interval(value)!==value)return;
+            if(key==='auto'){if(typeof value!=='boolean')return}
+            else if(!['peak','regular'].includes(key)||(!(key==='peak'&&value===null)&&metroService.interval(value)!==value))return;
             route.service={...route.service,[key]:value};
             save();
             document.dispatchEvent(new Event('lineServiceChanged'));
