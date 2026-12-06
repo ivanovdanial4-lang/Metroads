@@ -36,6 +36,17 @@
         state.depotLevels=owned;
         state.depots=owned.length;
     }
+    function remove(state,index){
+        const positions=[...locations(state)];
+        if(!positions[index])return false;
+        const owned=levels(state);
+        positions.splice(index,1);
+        owned.splice(index,1);
+        state.depotPositions=positions;
+        state.depotLevels=owned;
+        state.depots=owned.length;
+        return true;
+    }
     function upgrade(state,index){
         const owned=levels(state);
         const next=tiers[owned[index]];
@@ -96,5 +107,5 @@
     s.depotLevels=levels(s);
     s.depots=s.depotLevels.length;
     const capacity=state=>stats(state).capacity;
-    window.metroDepots={capacity,stats,add,upgrade,panel};
+    window.metroDepots={capacity,stats,add,remove,upgrade,panel};
 })();

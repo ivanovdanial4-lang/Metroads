@@ -53,3 +53,6 @@
 .lineManage .lineDelete{color:#ffb6a8}
 #map{isolation:isolate}
 #map.constructionActive .mapRouteBadge{pointer-events:none;opacity:.65}
+#buildbar #removeObject{color:#ffb6a8;border-color:#785956}
+#map.deletingObjects .maplibregl-interactive,#map.deletingObjects .depotMarker{cursor:crosshair}
+#map.deletingObjects .mapRouteBadge{pointer-events:auto;opacity:1;cursor:pointer}

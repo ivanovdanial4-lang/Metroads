@@ -15,7 +15,7 @@
         destinations=Array.from({length:count},()=>new Set());
         for (const r of world.routes||[]) {
             if (r.deleted) continue;
-            const stops=[...new Set((r.ids||[]).filter(id=>destinations[id]))];
+            const stops=[...new Set((r.ids||[]).filter(id=>world.stops?.[id]))];
             for (const start of stops) for (const end of stops) {
                 if (start!==end) destinations[start].add(end);
             }

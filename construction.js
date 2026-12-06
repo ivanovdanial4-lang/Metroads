@@ -10,7 +10,17 @@
         de:['Bauen','Startgebiet wählen','Haltestellen','Routen','Gebiete','Verkehrsmittel','Straßenbahngleise','Gleise bauen','Vorhandene nutzen','Fertig','Route abbrechen','Schritt zurück','Route speichern',"Wähle eine Stadt und verschiebe die Karte zum Startort. Das erste Gebiet ist kostenlos.","Baue Haltestellen, lege eine Route an oder kaufe ein Nachbargebiet.","Klicke auf die Karte für eine neue Haltestelle oder auf eine vorhandene für einen weiteren Bahnsteig.","Bahnsteig hinzugefügt","Die Haltestelle unterstützt dieses Verkehrsmittel bereits.","Wähle passende Haltestellen der Reihe nach.","Klicke zwischen Haltestellen, um Gleiskurven zu setzen.","Ausgewählte Haltestellen","Klicke auf ein markiertes Nachbargebiet, um es zu kaufen.","Baue in deinen Gebieten.","Füge dieser Haltestelle einen Bahnsteig für dieses Verkehrsmittel hinzu.","Nicht genügend Geld.","Haltestelle gebaut","Gebiet gekauft","Route gespeichert","Depot","Klicke in eines deiner Gebiete.","Depot gebaut","Preis pro Bahnsteig","Route wird gesucht…","Der letzte Punkt muss eine Haltestelle sein.","Die Route muss in deinen Gebieten verlaufen.","Bus- und Obushaltestellen müssen nahe an einer Straße liegen.","Straßenrouten sind nicht verfügbar. Versuche es erneut.","Keine Route auf vorhandenen Gleisen gefunden."],
         zh:['建设','选择起始区域','车站','路线','区域','交通方式','有轨电车轨道','铺设轨道','使用现有轨道','完成','取消路线','撤销一步','保存路线',"选择城市并将地图移至起点。首个区域免费。","建造车站、规划路线或购买相邻区域。","点击地图建站。点击已有车站可添加所选交通方式的站台。","站台已添加","该站已支持所选交通方式。","依次选择合适的车站。","点击两站之间可添加轨道弯道。","已选车站","点击高亮的相邻区域即可购买。","请在已拥有的区域内建设。","请为此站添加所选交通方式的站台。","资金不足。","车站已建成","区域已购买","路线已保存","车库","点击已拥有的区域。","车库已建成","每个站台的价格","正在寻找路线…","最后一个点必须是车站。","路线必须位于已拥有的区域内。","公交和无轨电车站须靠近道路。","道路规划暂不可用，请重试。","无法沿现有轨道规划路线。"]
     };
-    const t = i => words[lang]?.[i] ?? words.en[i];
+    const removalText={
+        ru:['Удалить','Нажмите на остановку, депо или номер маршрута.','Выберите значок объекта на карте.','Объект удалён','Удалить остановку','Маршруты, которые изменятся','Маршруты, которые закроются','Удалить депо','Вместимость парка','Удалить маршрут'],
+        en:['Remove','Click a stop, depot, or route badge.','Choose an object on the map.','Object removed','Remove stop','Routes that will change','Routes that will close','Remove depot','Fleet capacity','Remove route'],
+        uk:['Видалити','Натисніть на зупинку, депо або номер маршруту.','Оберіть об’єкт на карті.','Об’єкт видалено','Видалити зупинку','Маршрути, які зміняться','Маршрути, які закриються','Видалити депо','Місткість парку','Видалити маршрут'],
+        cs:['Odstranit','Klikněte na zastávku, depo nebo číslo trasy.','Vyberte objekt na mapě.','Objekt odstraněn','Odstranit zastávku','Změněné trasy','Zrušené trasy','Odstranit depo','Kapacita vozového parku','Odstranit trasu'],
+        pl:['Usuń','Kliknij przystanek, zajezdnię lub numer trasy.','Wybierz obiekt na mapie.','Obiekt usunięty','Usuń przystanek','Trasy, które się zmienią','Trasy, które zostaną zamknięte','Usuń zajezdnię','Pojemność floty','Usuń trasę'],
+        es:['Eliminar','Pulsa una parada, un depósito o un número de ruta.','Selecciona un objeto en el mapa.','Objeto eliminado','Eliminar parada','Rutas que cambiarán','Rutas que se cerrarán','Eliminar depósito','Capacidad de la flota','Eliminar ruta'],
+        de:['Entfernen','Klicke auf eine Haltestelle, ein Depot oder eine Routennummer.','Wähle ein Objekt auf der Karte.','Objekt entfernt','Haltestelle entfernen','Routen, die sich ändern','Routen, die geschlossen werden','Depot entfernen','Flottenkapazität','Route entfernen'],
+        zh:['删除','点击车站、车库或线路编号。','请在地图上选择一个对象。','对象已删除','删除车站','将更改的线路','将关闭的线路','删除车库','车队容量','删除线路']
+    };
+    const t = i => i>=38 ? (removalText[lang]||removalText.en)[i-38] : words[lang]?.[i]??words.en[i];
     const extensionHints={
         ru:['Добавьте остановки от первой остановки маршрута.','Добавьте остановки от последней остановки маршрута.'],
         en:['Add stops outward from the first stop.','Add stops outward from the last stop.'],
@@ -22,7 +32,7 @@
         zh:['从首站向外添加车站。','从末站向外添加车站。']
     };
     const cost = {district:3000000,platform:50000,depot:1000000,track:2000};
-    const states = {stop:2,route:3,buy:4,depot:28};
+    const states = {stop:2,route:3,buy:4,depot:28,remove:38};
     const bar = $('buildbar');
     const transport = $('routeType');
     const rails = $('railMode');
@@ -75,12 +85,13 @@
 
     function syncControls() {
         $('map').classList.toggle('constructionActive',Boolean(mode)&&!bar.hidden);
+        $('map').classList.toggle('deletingObjects',mode==='remove'&&!bar.hidden);
         $('buildTitle').textContent = t(states[mode] ?? 0);
-        $('districtCount').textContent = t(4)+' '+w.owned.length+' · '+t(2)+' '+w.stops.length;
+        $('districtCount').textContent = t(4)+' '+w.owned.length+' · '+t(2)+' '+w.stops.filter(Boolean).length;
         $('buildChoices').hidden = Boolean(mode);
         $('buildControls').hidden = !mode;
         $('select').hidden = Boolean(w.origin);
-        for (const id of ['buildStop','buildRoute','buyDistrict']) $(id).hidden = !w.origin;
+        for (const id of ['buildStop','buildRoute','buyDistrict','removeObject']) $(id).hidden = !w.origin;
         $('buildTransport').hidden = mode!=='stop' && mode!=='route';
         $('buildRail').hidden = mode!=='route' || type()!==1;
         transport.disabled = editing>=0 || Boolean(pending);
@@ -93,7 +104,7 @@
         $('finishRoute').disabled = Boolean(pending) || !canSave();
         $('cancelBuild').textContent = t(mode==='route' ? 10 : 9);
         syncCost();
-        const fallback = !w.origin ? 13 : mode==='route' ? 18 : mode==='stop' ? 15 : mode==='buy' ? 21 : mode==='depot' ? 29 : 14;
+        const fallback = !w.origin ? 13 : mode==='route' ? 18 : mode==='stop' ? 15 : mode==='buy' ? 21 : mode==='depot' ? 29 : mode==='remove' ? 39 : 14;
         const hint = $('buildHint');
         hint.dataset.tone = notice?.tone || '';
         // Avoid announcing the same hint again while dragging the route preview.
@@ -144,7 +155,8 @@
             routesDirty = false;
         }
         const selected = new Set(draft);
-        const stops = w.stops.map((point,id) => {
+        const stops = w.stops.flatMap((point,id) => {
+            if(!point)return [];
             const mask = metroStops.mask(metroStops.modes(w.stopTypes[id],used.get(id)));
             return feature('Point',point,{id,mask,chosen:selected.has(id)});
         });
@@ -191,7 +203,7 @@
         rails.replaceChildren(new Option(t(7),'new'),new Option(t(8),'existing'));
         rails.value = track;
         for (const [id,i] of Object.entries({select:1,buildStop:2,buildRoute:3,buyDistrict:4,
-            buildTransportLabel:5,buildRailLabel:6,undoStop:11,finishRoute:12})) $(id).textContent=t(i);
+            removeObject:38,buildTransportLabel:5,buildRailLabel:6,undoStop:11,finishRoute:12})) $(id).textContent=t(i);
         syncControls();
     }
 
@@ -213,7 +225,7 @@
 
     function buildStop(point, district, hit) {
         // Preserve the existing station ID even if the click lands on the side of its icon.
-        const nearby = hit ?? w.stops.findIndex(p=>metroRail.dist(p,point)<8);
+        const nearby = w.stops[hit] ? hit : w.stops.findIndex(p=>p&&metroRail.dist(p,point)<8);
         const exists = nearby>=0;
         const id = exists ? nearby : w.stops.length;
         if (!w.owned.includes(exists ? key(...cell(w.stops[id])) : district)) return setNotice(22,'error');
@@ -228,6 +240,77 @@
         setNotice(exists ? 16 : 25,'success',metroStops.name(type()));
         draw();
         document.dispatchEvent(new Event('stopsChanged'));
+    }
+
+    function routeWithoutStop(route,retained) {
+        const ids=retained.map(i=>route.ids[i]);
+        if(new Set(ids).size<2)return {ids,deleted:true};
+        const changes={ids,revision:(route.revision||0)+1};
+        if(route.type===1 && (route.railMode==='new'||(route.railMode==null&&Array.isArray(route.bends)))){
+            const routeBends=route.bends||[];
+            changes.bends=retained.map((index,i)=>{
+                const leg=[];
+                if(i===0)return leg;
+                for(let j=retained[i-1]+1;j<=index;j++){
+                    leg.push(...(routeBends[j]||[]));
+                    if(j<index && w.stops[route.ids[j]])leg.push(w.stops[route.ids[j]]);
+                }
+                return leg;
+            });
+            changes.path=draftPath(ids,changes.bends);
+        }else if(route.type===3){
+            changes.path=ids.map(id=>w.stops[id]);
+        }else if(route.path && (retained[0]!==0 || retained.at(-1)!==route.ids.length-1)){
+            // Keep the existing street or rail alignment between the new terminals.
+            const g=metroMotion.build(route.path,route.ids.map(id=>w.stops[id]),metroRail.dist);
+            const first=g?.stopPositions[retained[0]],last=g?.stopPositions[retained.at(-1)];
+            if(first!=null && last!=null && last>first){
+                changes.path=[metroMotion.sample(g,first,1).point,
+                    ...g.p.filter((_,i)=>g.d[i]>first&&g.d[i]<last),metroMotion.sample(g,last,1).point];
+            }
+        }
+        return changes;
+    }
+
+    function removeStop(id){
+        if(!w.stops[id])return;
+        const changes=[];
+        for(const [index,route] of w.routes.entries()){
+            if(route.deleted||!route.ids.includes(id))continue;
+            const retained=route.ids.flatMap((stop,i)=>stop!==id&&w.stops[stop]?[i]:[]);
+            changes.push({index,update:routeWithoutStop(route,retained)});
+        }
+        const closed=changes.filter(item=>item.update.deleted);
+        const shortened=changes.filter(item=>!item.update.deleted);
+        const names=items=>items.map(({index})=>w.routes[index].number).join(', ');
+        let prompt=t(42)+' '+(id+1)+'?';
+        if(shortened.length)prompt+='\n'+t(43)+' · '+names(shortened);
+        if(closed.length)prompt+='\n'+t(44)+' · '+names(closed);
+        if(!confirm(prompt))return;
+
+        // Stop numbers are also stored by vehicles, the event log, and passenger queues.
+        w.stops[id]=null;
+        w.stopTypes[id]=null;
+        if(s.queues)s.queues[id]=0;
+        for(const {index,update} of changes)Object.assign(w.routes[index],update);
+        routesDirty=true;
+        save();render();draw();setNotice(41,'success');
+        for(const {index} of closed)document.dispatchEvent(new CustomEvent('lineRemoved',{detail:index}));
+        document.dispatchEvent(new Event('stopsChanged'));
+        document.dispatchEvent(new Event('routesChanged'));
+    }
+
+    function removeDepot(index){
+        if(!s.depotPositions?.[index])return;
+        const before=metroDepots.capacity(s);
+        const next={...s};
+        if(!metroDepots.remove(next,index))return;
+        const prompt=t(45)+' '+(index+1)+'?\n'+t(46)+' · '+before+' → '+metroDepots.capacity(next);
+        if(!confirm(prompt))return;
+        metroDepots.remove(s,index);
+        render();setNotice(41,'success');
+        document.dispatchEvent(new Event('depotRemoved'));
+        document.dispatchEvent(new Event('fleetRefresh'));
     }
 
     async function roadPath(points, signal) {
@@ -314,6 +397,12 @@
             document.dispatchEvent(new Event('districtBought'));
         } else if(mode==='stop'){
             buildStop(p,district,metroStops.hit(map,e.point));
+        } else if(mode==='remove'){
+            const depot=e.originalEvent?.target?.closest?.('[data-depot-index]');
+            if(depot)return removeDepot(Number(depot.dataset.depotIndex));
+            const id=metroStops.hit(map,e.point);
+            if(id!==null)removeStop(id);
+            else setNotice(40);
         } else if(mode==='depot'){
             if(!w.owned.includes(district)) return setNotice(22,'error');
             if(s.cash<cost.depot) return setNotice(24,'error');
@@ -323,7 +412,7 @@
             document.dispatchEvent(new Event('depotBuilt'));
         } else {
             const id=metroStops.hit(map,e.point);
-            if(id===null){
+            if(!w.stops[id]){
                 if(freeRail() && draft.length && w.owned.includes(district)){
                     (bends[draft.length]||=[]).push(p);
                     notice=null;
@@ -370,7 +459,7 @@
         document.dispatchEvent(new Event('startingDistrictClaimed'));
         if(map.getZoom()<14)map.easeTo({zoom:14});
     };
-    for(const [id,next] of [['buildStop','stop'],['buildRoute','route'],['buyDistrict','buy']]) $(id).onclick=()=>begin(next);
+    for(const [id,next] of [['buildStop','stop'],['buildRoute','route'],['buyDistrict','buy'],['removeObject','remove']]) $(id).onclick=()=>begin(next);
     $('cancelBuild').onclick=()=>begin('');
     document.addEventListener('startRouteBuild',()=>begin(w.origin?'route':''));
     $('finishRoute').onclick=finishRoute;
@@ -436,13 +525,15 @@
             draw();
             return;
         }
+        if(event==='removeOnMap' && (mode!=='remove'||bar.hidden||!$('mainMenu').hidden||!confirm(t(47)+' '+route.number+'?')))return;
         if(event==='rename') route.name=name;
         else if(event==='color' && /^#[0-9a-f]{6}$/i.test(name)) route.color=name;
-        else if(event==='delete') route.deleted=true;
+        else if(event==='delete'||event==='removeOnMap') route.deleted=true;
         else return;
         routesDirty=true;
         save();draw();
-        if(event==='delete')document.dispatchEvent(new CustomEvent('lineRemoved',{detail:index}));
+        if(event==='delete'||event==='removeOnMap')document.dispatchEvent(new CustomEvent('lineRemoved',{detail:index}));
+        if(event==='removeOnMap')setNotice(41,'success');
         document.dispatchEvent(new Event('routesChanged'));
     });
 

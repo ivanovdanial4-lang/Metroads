@@ -35,7 +35,9 @@
             });
         }
         const features=[];
-        stops.forEach(([lng,lat],id)=>{
+        stops.forEach((point,id)=>{
+            if(!point)return;
+            const [lng,lat]=point;
             const heading=headings.get(id)||0;
             const lngScale=111320*Math.max(.05,Math.cos(lat*Math.PI/180));
             const p=[lng+Math.cos(heading)*7/lngScale,lat-Math.sin(heading)*7/111320];
