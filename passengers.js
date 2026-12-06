@@ -2,7 +2,7 @@
     const caps=window.metroCatalog.map(m=>m.cap);
     let queues=[], destinations=[], boarded=0, completed=0, lastMinute=null;
     let lastSavedWorld, clockMinutes=0, nextComplaint=0;
-    const complaintThreshold=40;
+    const complaintThreshold=76;
     const complaints=new Set();
     const isCrowded=stop=>(s.liveQueues[stop]||0)>=complaintThreshold;
     function refresh() {
