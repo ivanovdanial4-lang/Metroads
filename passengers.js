@@ -2,7 +2,9 @@
     const caps=window.metroCatalog.map(m=>m.cap);
     let queues=[], destinations=[], boarded=0, completed=0, lastMinute=null;
     let lastSavedWorld, clockMinutes=0, nextComplaint=0;
-    const complaints=new Map();
+    const complaintThreshold=40;
+    const complaints=new Set();
+    const isCrowded=stop=>(s.liveQueues[stop]||0)>=complaintThreshold;
     function refresh() {
         const saved=storage.getItem('metroWorld');
         if (saved===lastSavedWorld) return;
@@ -30,19 +32,9 @@
     }
     function publish() {
         s.liveQueues=queues.map((_,i)=>count(i));
+        for(const stop of complaints)if(!isCrowded(stop))complaints.delete(stop);
         s.liveBoarded=boarded;
         s.liveCompleted=completed;
-    }
-    function report(stop,kind,value) {
-        if (kind!=='relief') {
-            const previous=complaints.get(stop);
-            if(previous===kind||previous==='full'||(!previous&&clockMinutes<nextComplaint))return;
-            complaints.set(stop,kind);
-            nextComplaint=clockMinutes+60;
-        } else {
-            if (!complaints.delete(stop)) return;
-        }
-        window.metroEvents?.passenger(stop,kind,value);
     }
     function clock() {
         const minute=metroService.clock();
@@ -60,11 +52,16 @@
             for (const id of ids) queue.set(id,(queue.get(id)||0)+growth);
         });
         publish();
+        if(clockMinutes<nextComplaint)return;
         let worst=-1;
-        for (let i=0;i<queues.length;i++) {
-            if (!complaints.has(i)&&s.liveQueues[i]>=18&&(worst<0||s.liveQueues[i]>s.liveQueues[worst])) worst=i;
+        for(let i=0;i<queues.length;i++){
+            if(!complaints.has(i)&&isCrowded(i)&&(worst<0||s.liveQueues[i]>s.liveQueues[worst]))worst=i;
         }
-        if (worst>=0) report(worst,'wait',s.liveQueues[worst]);
+        if(worst>=0){
+            complaints.add(worst);
+            nextComplaint=clockMinutes+60;
+            window.metroEvents?.passenger(worst);
+        }
     }
     function arrive(state,model,stop,upgrade,upcoming) {
         state.onboard??=[];
@@ -74,7 +71,6 @@
         let room=Math.floor(caps[model]*(upgrade?1.2:1))-state.onboard.length;
         const queue=queues[stop];
         if(queue){
-            let left=0;
             for(const dest of upcoming){
                 const waiting=Math.floor(queue.get(dest)||0);
                 if(!waiting)continue;
@@ -83,10 +79,7 @@
                 queue.set(dest,queue.get(dest)-take);
                 boarded+=take;
                 room-=take;
-                left+=waiting-take;
             }
-            if(left>=3)report(stop,'full',left);
-            else if(count(stop)<=5)report(stop,'relief',count(stop));
         }
         publish();
     }
@@ -97,7 +90,7 @@
     }
     refresh();
     publish();
-    window.metroPassengers={arrive,waiting,clock,refresh,caps};
+    window.metroPassengers={arrive,waiting,clock,refresh,caps,isCrowded};
     setInterval(clock,1000);
     document.addEventListener('routesChanged',()=>{refresh();publish()});
     $('day').addEventListener('click',()=>{boarded=0;completed=0;publish()});
