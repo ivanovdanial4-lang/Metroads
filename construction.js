@@ -11,6 +11,16 @@
         zh:['建设','选择起始区域','车站','路线','区域','交通方式','有轨电车轨道','铺设轨道','使用现有轨道','完成','取消路线','撤销一步','保存路线',"选择城市并将地图移至起点。首个区域免费。","建造车站、规划路线或购买相邻区域。","点击地图建站。点击已有车站可添加所选交通方式的站台。","站台已添加","该站已支持所选交通方式。","依次选择合适的车站。","点击两站之间可添加轨道弯道。","已选车站","点击高亮的相邻区域即可购买。","请在已拥有的区域内建设。","请为此站添加所选交通方式的站台。","资金不足。","车站已建成","区域已购买","路线已保存","车库","点击已拥有的区域。","车库已建成","每个站台的价格","正在寻找路线…","最后一个点必须是车站。","路线必须位于已拥有的区域内。","公交和无轨电车站须靠近道路。","道路规划暂不可用，请重试。","无法沿现有轨道规划路线。"]
     };
     const t = i => words[lang]?.[i] ?? words.en[i];
+    const extensionHints={
+        ru:['Добавьте остановки от первой остановки маршрута.','Добавьте остановки от последней остановки маршрута.'],
+        en:['Add stops outward from the first stop.','Add stops outward from the last stop.'],
+        uk:['Додайте зупинки від першої зупинки маршруту.','Додайте зупинки від останньої зупинки маршруту.'],
+        cs:['Přidávejte zastávky od první zastávky.','Přidávejte zastávky od poslední zastávky.'],
+        pl:['Dodawaj przystanki od pierwszego przystanku.','Dodawaj przystanki od ostatniego przystanku.'],
+        es:['Añade paradas a partir de la primera.','Añade paradas a partir de la última.'],
+        de:['Füge Haltestellen ab der ersten Haltestelle hinzu.','Füge Haltestellen ab der letzten Haltestelle hinzu.'],
+        zh:['从首站向外添加车站。','从末站向外添加车站。']
+    };
     const cost = {district:3000000,platform:50000,depot:1000000,track:2000};
     const states = {stop:2,route:3,buy:4,depot:28};
     const bar = $('buildbar');
@@ -23,12 +33,22 @@
     try { Object.assign(w,JSON.parse(storage.getItem('metroWorld') || '{}')); } catch {}
     w.stopTypes ??= [];
 
-    let mode = '', draft = [], bends = [], editing = -1;
+    let mode = '', draft = [], bends = [], editing = -1, extension;
     let routeFeatures = [], used = new Map(), routesDirty = true;
     let previewTimer, previewSeq = 0, pending, notice;
     const fc = features => ({type:'FeatureCollection',features});
     const feature = (type,coordinates,properties) => ({type:'Feature',geometry:{type,coordinates},properties});
-    const draftPath = () => draft.flatMap((id,i)=>[...(bends[i] || []),w.stops[id]]);
+    const draftPath = (ids=draft, routeBends=bends) => ids.flatMap((id,i)=>[...(routeBends[i]||[]),w.stops[id]]);
+    const canSave = () => new Set(draft).size>=2 && (!extension || draft.length>extension.length);
+    const canUndo = () => draft.length>(extension?.length||0) || Boolean(bends[draft.length]?.length);
+
+    function reversed(ids, routeBends) {
+        // Each bend list belongs to the leg that arrives at its stop.
+        return {
+            ids:[...ids].reverse(),
+            bends:ids.map((_,i)=>i ? [...(routeBends[ids.length-i]||[])].reverse() : [])
+        };
+    }
     const key = (x,y) => x+','+y;
     const steps = () => [5/(111.32*Math.max(.05,Math.cos(w.origin[1]*Math.PI/180))),5/111.32];
     const save = () => storage.setItem('metroWorld',JSON.stringify(w));
@@ -67,18 +87,21 @@
         rails.disabled = Boolean(pending);
         $('buildProgress').hidden = mode!=='route';
         $('buildProgress').textContent = t(20)+' '+draft.length;
-        $('undoStop').hidden = mode!=='route' || !draft.length;
+        $('undoStop').hidden = mode!=='route' || !canUndo();
         $('undoStop').disabled = Boolean(pending);
         $('finishRoute').hidden = mode!=='route';
-        $('finishRoute').disabled = Boolean(pending) || new Set(draft).size<2;
+        $('finishRoute').disabled = Boolean(pending) || !canSave();
         $('cancelBuild').textContent = t(mode==='route' ? 10 : 9);
         syncCost();
         const fallback = !w.origin ? 13 : mode==='route' ? 18 : mode==='stop' ? 15 : mode==='buy' ? 21 : mode==='depot' ? 29 : 14;
         const hint = $('buildHint');
         hint.dataset.tone = notice?.tone || '';
         // Avoid announcing the same hint again while dragging the route preview.
+        const guidance=extension
+            ? (extensionHints[lang]||extensionHints.en)[extension.fromStart?0:1]
+            : t(fallback);
         const message = notice ? t(notice.key)+(notice.detail ? ' · '+notice.detail : '') :
-            t(fallback)+(mode==='route' && freeRail() ? ' '+t(19) : '');
+            guidance+(mode==='route' && freeRail() ? ' '+t(19) : '');
         if (hint.textContent!==message) hint.textContent = message;
     }
 
@@ -177,6 +200,7 @@
         pending = null;
         mode = next;
         editing = -1;
+        extension = undefined;
         draft = [];
         bends = [];
         notice = null;
@@ -215,9 +239,10 @@
     }
 
     async function finishRoute() {
-        if(pending || new Set(draft).size<2) return;
+        if(pending || !canSave()) return;
         if(freeRail() && bends[draft.length]?.length) return setNotice(33,'error');
-        const ids=[...draft], kind=type(), track=rails.value, free=freeRail();
+        const {ids,bends:finalBends}=extension?.fromStart ? reversed(draft,bends) : {ids:[...draft],bends};
+        const kind=type(), track=rails.value, free=freeRail();
         if(ids.some(id=>!metroStops.supports(w.stopTypes[id],kind,used.get(id)))) return setNotice(23,'error');
         const points=ids.map(id=>w.stops[id]);
         const request=new AbortController();
@@ -226,7 +251,7 @@
         let error=kind===1 ? 37 : 36;
         try {
             let path=points;
-            if(free) path=draftPath();
+            if(free) path=draftPath(ids,finalBends);
             else if(kind===1) path=await metroRail.route(points);
             else if(kind!==3){
                 const result=await roadPath(points,request.signal);
@@ -249,7 +274,7 @@
                 trackCost+=price;
                 render();
             }
-            const data={type:kind,ids,path,railMode:kind===1?track:undefined,bends:free?bends:undefined,
+            const data={type:kind,ids,path,railMode:kind===1?track:undefined,bends:free?finalBends:undefined,
                 paidTrack:trackCost,revision:(previous?.revision||0)+1};
             const index=previous?editing:w.routes.length;
             if(previous)Object.assign(previous,data);
@@ -329,7 +354,7 @@
         if(freeRail())syncCost([...draftPath(),...(bends[draft.length]||[]),p]);
         if(type()===0 || type()===2) previewTimer=setTimeout(async()=>{
             try {
-                const result=await roadPath([start,p]);
+                const result=await roadPath(extension?.fromStart?[p,start]:[start,p]);
                 const path=result.routes?.[0]?.geometry?.coordinates;
                 if(seq===previewSeq && mode==='route' && !bar.hidden && !pending && path) showPreview(path);
             } catch {}
@@ -350,7 +375,7 @@
     document.addEventListener('startRouteBuild',()=>begin(w.origin?'route':''));
     $('finishRoute').onclick=finishRoute;
     $('undoStop').onclick=()=>{
-        if(pending)return;
+        if(pending||!canUndo())return;
         if(bends[draft.length]?.length)bends[draft.length].pop();
         else {
             bends.length=draft.length;
@@ -377,7 +402,7 @@
     }).observe(bar,{attributes:true,attributeFilter:['hidden']});
 
     document.addEventListener('lineEdit',e=>{
-        const {event,index,name,key,value}=e.detail, route=w.routes[index];
+        const {event,index,end,name,key,value}=e.detail, route=w.routes[index];
         if(!route || route.deleted || (pending&&event!=='service'))return;
         if(event==='focus'){
             const points=route.path||route.ids.map(i=>w.stops[i]);
@@ -398,8 +423,14 @@
         if(event==='extend' || event==='edit'){
             begin('route');
             editing=index;
-            draft=event==='edit'?[]:[...route.ids];
-            bends=event==='edit'?[]:JSON.parse(JSON.stringify(route.bends||[]));
+            if(event==='extend'){
+                extension={fromStart:end==='start',length:route.ids.length};
+                draft=[...route.ids];
+                bends=(route.bends||[]).map(leg=>[...(leg||[])]);
+                if(extension.fromStart)({ids:draft,bends}=reversed(draft,bends));
+                const terminal=w.stops[draft.at(-1)];
+                if(terminal)map.easeTo({center:terminal,duration:350});
+            }
             transport.value=route.type;
             if(route.type===1)rails.value=route.railMode||'new';
             draw();
