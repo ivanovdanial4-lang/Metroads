@@ -49,7 +49,7 @@ const ft=i=>(labels[lang]||labels.en)[i];const livery=(v,m)=>/^#[0-9a-f]{6}$/i.t
         select.value=m.color;
         select.onchange=()=>pic.innerHTML=svg(m,select.value);
         const info=document.createElement('small');
-        info.textContent=m.cap+' pax · '+m.speed+' km/h · '+money(m.expense)+'/d';
+        info.textContent=m.cap+' pax · '+m.speed+' km/h · '+metroFinance.crewRateLabel(m);
         const buttons=document.createElement('div');
         buttons.className='shopPurchaseActions';
         const availability=document.createElement('small');
@@ -194,6 +194,7 @@ document.addEventListener('routesChanged',()=>{
 });
 
 const speedLimit=(m,condition)=>m.speed*(.6+.4*condition/100)*metroWeather.speed(m.kind)/3.6;
+const secondsPerMinute=metroMotion.secondsPerGameMinute;
 const plans=new Map();
 function estimate(cached,max,wait){
     const key=max+':'+wait;
@@ -232,10 +233,11 @@ window.metroFleetLive={
             const targets=state.stopTargets.get(stopId);
             if(!targets?.length)continue;
             const interval=(plans.get(state.routeIndex)?.seconds||0)/60;
-            const delay=(end,elapsed)=>departureDelay(state,end,elapsed,interval,number);
+            const delay=(end,elapsed)=>departureDelay(state,end,elapsed/secondsPerMinute,interval,number)*secondsPerMinute;
             const seconds=metroMotion.eta(state,state.geometry,targets,state.maxSpeed,delay);
             const departure=seconds===0&&state.terminal!=null?state.wait+delay(state.terminal,state.wait):null;
-            const candidate={route:state.routeIndex,seconds:seconds*60,number,departure:departure===null?null:departure*60};
+            const candidate={route:state.routeIndex,seconds:seconds*60/secondsPerMinute,number,
+                departure:departure===null?null:departure*60/secondsPerMinute};
             const previous=results.get(state.routeIndex);
             if(Number.isFinite(seconds)&&(!previous||candidate.seconds<previous.seconds||
                 candidate.seconds===previous.seconds&&(candidate.departure??0)<(previous.departure??0))){
@@ -368,8 +370,8 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
         state.maxSpeed=max;
         state.capacity=Math.floor(m.cap*(v.upgrade?1.2:1));
         const interval=plans.get(v.route).seconds/60;
-        const distance=metroMotion.step(state,g,elapsed,state.maxSpeed,(end,offset)=>{
-            if(!depart(state,end,startTime+offset,interval,v.number))return false;
+        const distance=metroMotion.step(state,g,elapsed*secondsPerMinute,state.maxSpeed,(end,offset)=>{
+            if(!depart(state,end,startTime+offset/secondsPerMinute,interval,v.number))return false;
             state.serveStop(state.pos,true);
             return true;
         });
@@ -378,8 +380,8 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
             metroFleetRules.drive(v,m,distance);
             conditionChanged ||= metroFleetRules.status(v)!==status;
             mileageDirty=true;
-            window.metroFinance?.drive(v,distance);
         }
+        if(elapsed>0)window.metroFinance?.drive(v,distance,elapsed);
         state.speed=elapsed>0?state.velocity*3.6:0;
         const {point,angle}=metroMotion.sample(g,state.pos,state.dir);
         if(state.angle===null)state.angle=angle;

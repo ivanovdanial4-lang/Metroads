@@ -1,4 +1,5 @@
 (() => {
+    const secondsPerGameMinute = 4;
     const acceleration = .85;
     const braking = 1.25;
     const dwell = 4;
@@ -144,5 +145,5 @@
         return {point,angle};
     }
 
-    window.metroMotion={build,step,eta,sample,cycleTime};
+    window.metroMotion={build,step,eta,sample,cycleTime,secondsPerGameMinute};
 })();

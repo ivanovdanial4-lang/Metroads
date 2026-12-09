@@ -8,9 +8,9 @@
     function automatic(cycles, minute, queue) {
         const capacity=cycles.reduce((rate,seconds)=>seconds>0 ? rate+1/seconds : rate,0);
         if(!capacity)return 0;
-        // The game clock advances one minute per second of simulated motion.
         const minimum=queue>=30?3:peak(minute)?5:8;
-        return Math.max(minimum,Math.ceil(1/capacity))*60;
+        const cycleMinutes=1/(capacity*metroMotion.secondsPerGameMinute);
+        return Math.max(minimum,Math.ceil(cycleMinutes))*60;
     }
     const headway = (route, minute, seconds=0) => {
         if(route.service?.auto===true)return seconds;

@@ -5,6 +5,9 @@
         try{return JSON.parse(storage.getItem(key)||'null')||fallback}catch{return fallback}
     };
     const empty=day=>({day,tickets:0,passengers:0,loads:{},vehicles:{}});
+    const hourlyWages=[90,110,100,150];
+    const hourlyLabels={ru:'экипаж/ч',en:'crew/hr',uk:'екіпаж/год',cs:'posádka/h',pl:'załoga/godz.',es:'personal/h',de:'Personal/Std.',zh:'人员/小时'};
+    const crewRateLabel=model=>(hourlyLabels[lang]||hourlyLabels.en)+' '+money(hourlyWages[model.kind]);
     let dirty=false, liveSummary;
     function activity(day=s.day){
         return s.operations?.day===day?s.operations:empty(day);
@@ -29,15 +32,30 @@
         stats.load+=visit.load;
         stats.capacity+=visit.capacity;
     }
-    function drive(vehicle,meters){
+    function operatingMinutes(run,model){
+        // Earlier saves recorded distance with one second of motion per game minute.
+        return run?.minutes??Math.min(1440,(run?.meters||0)*3.6/model.speed);
+    }
+    const payroll=(model,minutes)=>Math.round(hourlyWages[model.kind]*minutes/60);
+    const routeDistances=(run,route)=>run?.routes??(route>=0&&run?.meters?{[route]:run.meters}:{});
+    function minutesByRoute(run,route,minutes){
+        if(run?.routeMinutes)return run.routeMinutes;
+        if(!run?.meters)return {};
+        return Object.fromEntries(Object.entries(routeDistances(run,route)).map(([id,meters])=>[id,minutes*meters/run.meters]));
+    }
+    function drive(vehicle,meters,minutes){
         const today=record();
-        const run=today.vehicles[vehicle.number]??={model:vehicle.model,condition:vehicle.condition,meters:0};
+        const run=today.vehicles[vehicle.number]??={model:vehicle.model,condition:vehicle.condition,meters:0,minutes:0};
+        run.minutes=operatingMinutes(run,window.metroCatalog[vehicle.model]);
+        run.routeMinutes=minutesByRoute(run,vehicle.route,run.minutes);
+        run.routes=routeDistances(run,vehicle.route);
         run.condition=vehicle.condition;
         run.odometer=vehicle.odometer;
         run.lastServiceAt=vehicle.lastServiceAt;
         run.meters+=meters;
-        const routes=run.routes??={};
-        routes[vehicle.route]=(routes[vehicle.route]||0)+meters;
+        run.minutes+=minutes;
+        run.routes[vehicle.route]=(run.routes[vehicle.route]||0)+meters;
+        run.routeMinutes[vehicle.route]=(run.routeMinutes[vehicle.route]||0)+minutes;
     }
 
     function calculate(state,w,fleet,catalog,day=state.operations||empty(state.day)){
@@ -53,24 +71,29 @@
         for(const [number,v] of vehicles){
             const m=catalog[v.model];
             if(!m)continue;
-            const distance=runs[number]?.meters||0;
+            const run=runs[number];
+            const distance=run?.meters||0;
             const active=distance>0;
             const base=m.expense;
-            const wages=active?Math.round(base*.45):0;
-            const usage=distance/12000;
-            const energy=Math.round(base*.30*usage);
+            const minutes=operatingMinutes(run,m);
+            const wages=payroll(m,minutes);
+            const energy=Math.round(base*.30*distance/80000);
             b.wages+=wages;
             if(m.kind===0&&!/electric/i.test(m.name))b.fuel+=energy;
             else b.electricity+=energy;
-            if(state.ads&&active)b.ads+=Math.round(m.cap*8*Math.min(1,usage));
+            if(state.ads&&active)b.ads+=Math.round(m.cap*8*Math.min(1,distance/12000));
             const condition=metroFleetRules.condition(v);
             const upkeep=condition<100||metroFleetRules.due(v)?
                 Math.round(base*(active?.25:.12)*maintenance[m.kind]*(1+(100-condition)/100)):0;
             b.maintenance+=upkeep;
+            if(minutes>0){
+                for(const [route,worked] of Object.entries(minutesByRoute(run,v.route,minutes))){
+                    b.lineCosts[route]=(b.lineCosts[route]||0)+wages*worked/minutes;
+                }
+            }
             if(active){
-                const routes=runs[number]?.routes||(v.route>=0?{[v.route]:distance}:{});
-                for(const [route,meters] of Object.entries(routes)){
-                    b.lineCosts[route]=(b.lineCosts[route]||0)+(wages+energy+upkeep)*meters/distance;
+                for(const [route,meters] of Object.entries(routeDistances(run,v.route))){
+                    b.lineCosts[route]=(b.lineCosts[route]||0)+(energy+upkeep)*meters/distance;
                 }
             }
         }
@@ -119,9 +142,15 @@
         if(!liveSummary||$('finance').hidden)return;
         const l=labels[lang]||labels.en;
         const today=activity();
-        const km=Object.values(today.vehicles).reduce((sum,v)=>sum+v.meters,0)/1000;
+        const runs=Object.values(today.vehicles);
+        const km=runs.reduce((sum,v)=>sum+v.meters,0)/1000;
+        const wages=runs.reduce((sum,run)=>{
+            const model=window.metroCatalog[run.model];
+            return model?sum+payroll(model,operatingMinutes(run,model)):sum;
+        },0);
         const distance=new Intl.NumberFormat(lang,{style:'unit',unit:'kilometer',maximumFractionDigits:1}).format(km);
-        const text=l[15]+' · '+l[16]+' '+today.passengers.toLocaleString(lang)+' · '+money(today.tickets)+' · '+l[17]+' '+distance;
+        const text=l[15]+' · '+l[16]+' '+today.passengers.toLocaleString(lang)+' · '+money(today.tickets)+' · '+l[17]+' '+distance+
+            ' · '+l[4]+' '+money(wages);
         if(liveSummary.textContent!==text)liveSummary.textContent=text;
     }
     setInterval(showLive,1000);
@@ -180,6 +209,6 @@
         const costs=calculate(s,w,window.metroFleetData.snapshot(),window.metroCatalog,current).lineCosts;
         return {...current.lines?.[index],cost:Math.round(costs[index]||0)};
     }
-    window.metroFinance={settle,calculate,stopVisit,drive,lineReport};
+    window.metroFinance={settle,calculate,stopVisit,drive,lineReport,crewRateLabel};
     show();
 })();
