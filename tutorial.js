@@ -1,7 +1,7 @@
 (() => {
     const labels={
         ru:['Первые рейсы','Открыть','Пропустить шаг','Готово','Закрыть обучение',[
-            ['Выберите город','Откройте поиск города в верхней панели. После выбора кликните по стартовому району.'],
+            ['Выберите город','Найдите город в верхней панели. Наведите центр карты на нужный район и нажмите «Выбрать стартовый район» в разделе «Строить».'],
             ['Постройте две остановки','Откройте строительство остановок, выберите «Автобус» и поставьте две остановки в своём районе.'],
             ['Соедините остановки','Создайте автобусный маршрут. Нажмите на первую остановку, затем на вторую и завершите маршрут.'],
             ['Постройте депо','В разделе «Депо» выберите транспорт для своего маршрута, нажмите «Построить» и выберите место на карте.'],
@@ -10,7 +10,7 @@
             ['Настройте выпуск и проверьте отчёт','Откройте настройки маршрута. Включите автодиспетчера или задайте интервал. В отчёте по маршруту появятся посадки, ожидание и выручка.'],
             ['Откройте задания мэра','Мэр выдаёт награды за выполненные поездки и удобные пересадки. Слоты сохранений находятся в главном меню.']]],
         en:['First departures','Open','Skip step','Done','Close tutorial',[
-            ['Choose a city','Open city search in the top bar. After choosing a city, select a starting district on the map.'],
+            ['Choose a city','Find a city in the top bar. Center the map on your starting area and select Claim starting district in Build.'],
             ['Build two stops','Open stop construction, pick Bus, and place two stops within your district.'],
             ['Connect the stops','Create a bus route. Select the first and second stops and finish the route.'],
             ['Build a depot','Choose the mode in Depots, select Build, and place it on your map.'],
@@ -19,7 +19,7 @@
             ['Set departures and try the report','Open route settings. Turn on the dispatcher or set a headway. Open the route report to see boardings, waiting and revenue.'],
             ['Open the mayor’s contracts','The city rewards completed journeys and transfers. Save slots are in the main menu.']]],
         uk:['Перші рейси','Відкрити','Пропустити крок','Готово','Закрити навчання',[
-            ['Виберіть місто','Відкрийте пошук міста у верхній панелі, а потім виберіть стартовий район.'],
+            ['Виберіть місто','Знайдіть місто, наведіть центр карти на потрібний район і натисніть «Обрати початковий район» у розділі будівництва.'],
             ['Побудуйте дві зупинки','Виберіть автобус і поставте дві зупинки у своєму районі.'],
             ['З’єднайте зупинки','Натисніть першу та другу зупинки й завершіть автобусний маршрут.'],
             ['Побудуйте депо','Виберіть потрібний тип у розділі «Депо» і місце на карті.'],
@@ -49,7 +49,15 @@
         if(button?.getAttribute('aria-pressed')!=='true')button?.click();
     }
     const shortcuts=[
-        ()=>{$('hudCity').open=true;$('query').focus()},
+        ()=>{
+            if(storage.getItem('metroCityName')){
+                if($('buildbar').hidden)openNav('build');
+                $('select').focus();
+            }else requestAnimationFrame(()=>{
+                $('hudCity').open=true;
+                $('query').focus();
+            });
+        },
         ()=>{if($('buildbar').hidden)openNav('build');$('buildStop').click()},
         ()=>{if($('buildbar').hidden)openNav('build');$('buildRoute').click()},
         ()=>openNav('depot'),
@@ -92,7 +100,7 @@
     const autostart=()=>{if(!storage.getItem('metroTutorialV3')&&!storage.getItem('metroTutorialV2'))open()};
     $('loadGame').addEventListener('click',autostart);
     if($('mainMenu').hidden)autostart();
-    for(const ev of ['routesChanged','stopsChanged','depotBuilt','fleetPurchased'])document.addEventListener(ev,advance);
+    for(const ev of ['startingDistrictClaimed','routesChanged','stopsChanged','depotBuilt','fleetPurchased'])document.addEventListener(ev,advance);
     setInterval(advance,1000);
     show();
 })();
