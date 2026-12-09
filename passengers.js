@@ -1,93 +1,69 @@
 (() => {
     const caps=window.metroCatalog.map(m=>m.cap);
-    let queues=[], profiles=[], boarded=0, completed=0, lastMinute=null;
-    let lastSavedWorld, profileDay, clockMinutes=0, nextComplaint=0;
+    const maxWait=145;
     const complaintThreshold=76;
-    const complaints=new Set();
+    let queues=[],profiles=[],network;
+    let boarded=0,completed=0,lastMinute=null,lastSavedWorld,profileDay;
+    let clockMinutes=Number(s.passengerSave?.clock)||0,nextComplaint=0;
+    const savedQueues=s.passengerSave?.queues;
+    const complaints=new Set(s.passengerSave?.complaints||[]);
     const isCrowded=stop=>(s.liveQueues[stop]||0)>=complaintThreshold;
+    delete s.passengerSave;
 
-    function refresh(){
+    function world(){
+        try{return JSON.parse(storage.getItem('metroWorld'))||{}}catch{return {}}
+    }
+
+    function refresh(force=false){
         const saved=storage.getItem('metroWorld');
-        if(saved===lastSavedWorld&&profileDay===s.day)return;
+        const changed=saved!==lastSavedWorld;
+        if(!force&&!changed&&profileDay===s.day)return;
         lastSavedWorld=saved;
         profileDay=s.day;
-        let world;
-        try{world=JSON.parse(saved)||{}}catch{world={}}
-        const stops=world.stops||[], network=stops.map(()=>({destinations:new Set(),types:new Set(),routes:0}));
-        for(const route of world.routes||[]){
-            if(!route||route.deleted||!metroStops.kinds.includes(route.type))continue;
-            const ids=[...new Set((route.ids||[]).filter(id=>stops[id]))];
-            for(const id of ids){
-                const entry=network[id];
-                entry.routes++;
-                entry.types.add(route.type);
-                for(const dest of ids)if(id!==dest)entry.destinations.add(dest);
-            }
-        }
+        const currentWorld=world();
+        const {stops=[],routes=[]}=currentWorld;
+        if(changed||!network)network=metroJourneys.network(stops,routes);
         const previous=profiles;
-        profiles=stops.map((stop,id)=>{
-            const entry=network[id];
-            if(!stop||!entry.destinations.size)return null;
-            return {...metroRidership.profile(world,id,[...entry.types],entry.routes),
-                options:[],carry:previous[id]?.carry||0,sequence:previous[id]?.sequence||0};
-        });
+        profiles=stops.map((stop,id)=>stop?{
+            ...metroRidership.profile(currentWorld,id,[...network.modes[id]],network.lines[id]),
+            options:[],carry:previous[id]?.carry??savedQueues?.[id]?.carry??0,
+            sequence:previous[id]?.sequence??savedQueues?.[id]?.sequence??0
+        }:null);
         queues.length=stops.length;
         profiles.forEach((profile,id)=>{
-            const queue=queues[id]??=new Map();
-            const valid=network[id].destinations;
-            for(const dest of queue.keys())if(!valid.has(dest))queue.delete(dest);
-            if(!profile){complaints.delete(id);return}
-            const waiting=count(id);
-            if(waiting>profile.limit){
-                let cumulative=0,retained=0;
-                for(const [dest,list] of queue){
-                    cumulative+=list.length;
-                    const next=Math.round(profile.limit*cumulative/waiting);
-                    list.length=next-retained;
-                    retained=next;
-                    if(!list.length)queue.delete(dest);
-                }
-            }
+            if(!profile){queues[id]=[];return}
+            const plans=network.plans[id];
+            const queue=queues[id]??savedQueues?.[id]?.waiting??[];
+            queues[id]=queue.filter(person=>plans.has(person.dest)&&person.expires>clockMinutes).slice(0,profile.limit);
             let total=0;
-            for(const dest of valid){
-                total+=metroRidership.weight(stops[id],stops[dest],profiles[dest]);
+            for(const [dest,plan] of plans){
+                const transfer=plan.next!==dest;
+                total+=metroRidership.weight(stops[id],stops[dest],profiles[dest])*(transfer?.6:1);
                 profile.options.push({id:dest,weight:total});
             }
             profile.totalWeight=total;
         });
     }
 
-    function count(stop){
-        let n=0;
-        for(const waiting of queues[stop]?.values()||[])n+=waiting.length;
-        return n;
-    }
-
     function publish(){
-        s.liveQueues=queues.map((_,i)=>count(i));
+        s.liveQueues=queues.map(waiting=>waiting?.length||0);
         for(const id of complaints)if(!isCrowded(id))complaints.delete(id);
         s.liveBoarded=boarded;
         s.liveCompleted=completed;
     }
 
     function grow(profile,id,delta,minute){
-        const queue=queues[id];
-        for(const [dest,waiting] of queue){
-            let expired=0;
-            while(expired<waiting.length&&waiting[expired]<=clockMinutes)expired++;
-            if(expired===waiting.length)queue.delete(dest);
-            else if(expired)waiting.splice(0,expired);
-        }
+        queues[id]=queues[id].filter(person=>person.expires>clockMinutes);
+        if(!profile.totalWeight)return;
         profile.carry+=delta*profile.rate/60*metroRidership.period(minute)*fareDemandFactor(ticketPrice(s));
         const arrivals=Math.floor(profile.carry);
         profile.carry-=arrivals;
-        const room=Math.max(0,profile.limit-count(id));
+        const queue=queues[id],room=Math.max(0,profile.limit-queue.length);
         for(let i=0;i<Math.min(arrivals,room);i++){
             // Spread arrivals in proportion to destination weight without random bursts.
             const share=(++profile.sequence*.618033988749895)%1;
             const dest=profile.options.find(option=>option.weight>share*profile.totalWeight).id;
-            if(!queue.has(dest))queue.set(dest,[]);
-            queue.get(dest).push(clockMinutes+145);
+            queue.push({dest,at:clockMinutes,expires:clockMinutes+maxWait});
         }
     }
 
@@ -113,39 +89,81 @@
         }
     }
 
-    function arrive(state,model,stop,upgrade,upcoming,route){
-        state.onboard??=[];
-        const before=state.onboard.length;
-        state.onboard=state.onboard.filter(id=>id!==stop);
-        completed+=before-state.onboard.length;
-        let room=Math.floor(caps[model]*(upgrade?1.2:1))-state.onboard.length;
-        let boardedHere=0;
+    function requeue(person,stop,transfer=false){
+        const profile=profiles[stop],plan=network.plans[stop]?.get(person.dest);
+        if(!profile||!plan||(transfer&&plan.next!==person.dest))return;
         const queue=queues[stop];
-        if(queue){
-            for(const dest of upcoming){
-                const waiting=queue.get(dest);
-                const take=Math.min(waiting?.length||0,Math.max(0,room));
-                if(!take)continue;
-                for(let i=0;i<take;i++)state.onboard.push(dest);
-                waiting.splice(0,take);
-                if(!waiting.length)queue.delete(dest);
-                boardedHere+=take;
-                room-=take;
-            }
+        if(queue.length>=profile.limit){
+            const newcomer=queue.findLastIndex(rider=>!rider.paid);
+            if(newcomer<0)return;
+            queue.splice(newcomer,1);
         }
-        boarded+=boardedHere;
-        if(boardedHere)window.metroFinance?.board(route,boardedHere);
+        queue.push({dest:person.dest,paid:true,connection:transfer||person.connection,transferred:person.transferred,at:clockMinutes,expires:clockMinutes+maxWait});
+    }
+
+    function unload(state,stop){
+        const onboard=state.onboard||[];
+        for(const person of onboard)if(person.dest!==stop)requeue(person,stop);
+        state.onboard=[];
+        publish();
+    }
+
+    function arrive(state,model,stop,upgrade,upcoming,route){
+        let finished=0,transferTrips=0;
+        state.onboard=(state.onboard||[]).filter(person=>{
+            if(person.next!==stop)return true;
+            if(person.dest===stop){
+                finished++;
+                if(person.transferred)transferTrips++;
+            }else requeue(person,stop,true);
+            return false;
+        });
+        completed+=finished;
+        s.completedTrips=(s.completedTrips||0)+finished;
+        s.completedTransfers=(s.completedTransfers||0)+transferTrips;
+        if(!upcoming.length){publish();return}
+        const capacity=Math.floor(caps[model]*(upgrade?1.2:1));
+        let remaining=Math.max(0,capacity-state.onboard.length);
+        let count=0,tickets=0,transferBoardings=0,wait=0,missed=0;
+        const queue=queues[stop]||[],nextStops=new Set(upcoming);
+        queues[stop]=queue.filter(person=>{
+            if(person.expires<=clockMinutes)return false;
+            const direct=network.neighbors[stop]?.get(person.dest);
+            const plan=network.plans[stop]?.get(person.dest);
+            const next=nextStops.has(person.dest)&&direct?.has(route)?person.dest:
+                !person.paid&&plan?.routes.has(route)&&nextStops.has(plan.next)?plan.next:null;
+            if(next===null)return true;
+            if(!remaining){missed++;return true}
+            remaining--;
+            count++;
+            if(person.connection)transferBoardings++;
+            if(!person.paid)tickets++;
+            wait+=Math.max(0,clockMinutes-person.at);
+            state.onboard.push({dest:person.dest,next,paid:true,transferred:person.transferred||person.connection===true});
+            return false;
+        });
+        boarded+=count;
+        window.metroFinance?.stopVisit(route,{count,tickets,transfers:transferBoardings,wait,missed,load:state.onboard.length,capacity});
         publish();
     }
 
     function waiting(stop){
-        const byDestination=[...(queues[stop]?.entries()||[])].map(([id,list])=>({id,n:list.length}))
-            .sort((a,b)=>b.n-a.n||a.id-b.id);
-        return {total:count(stop),byDestination};
+        const queue=queues[stop]||[], byDest=new Map();
+        let transfers=0;
+        for(const person of queue){
+            byDest.set(person.dest,(byDest.get(person.dest)||0)+1);
+            if(person.paid)transfers++;
+        }
+        const byDestination=[...byDest].map(([id,n])=>({id,n})).sort((a,b)=>b.n-a.n||a.id-b.id);
+        return {total:queue.length,byDestination,transfers};
     }
+
+    const snapshot=()=>({clock:clockMinutes,complaints:[...complaints],queues:profiles.map((profile,id)=>profile?{
+        carry:profile.carry,sequence:profile.sequence,waiting:queues[id]
+    }:null)});
     refresh();
     publish();
-    window.metroPassengers={arrive,waiting,clock,refresh,caps,isCrowded};
+    window.metroPassengers={arrive,unload,waiting,clock,refresh,snapshot,caps,isCrowded};
     document.addEventListener('routesChanged',()=>{refresh();publish()});
     $('day').addEventListener('click',()=>{boarded=0;completed=0;publish()});
 })();

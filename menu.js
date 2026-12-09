@@ -1,8 +1,8 @@
 (() => {
     const labels = {
-        ru:['Новая игра','Продолжить','Открыть карту','Настройки','Начать заново? Сохранение будет удалено.','Транспортный симулятор на реальных картах','Режим','Эпоха','Карьера','Песочница','Начать игру','Язык','Персонажи','Эйли','Мия','Пассажирка','Диспетчер','Механик','Следующий кадр','Предыдущий кадр','Пауза слайд-шоу','Запустить слайд-шоу','Закрыть','Трамвай','Автобус','Троллейбус','Метро'],
-        en:['New game','Continue','Open map','Settings','Start over? Your current save will be deleted.','Transport management on real-world maps','Mode','Era','Career','Sandbox','Start game','Language','Characters','Eili','Mia','Passenger','Dispatcher','Mechanic','Next slide','Previous slide','Pause slideshow','Play slideshow','Close','Tram','Bus','Trolleybus','Metro'],
-        uk:['Нова гра','Продовжити','Відкрити карту','Налаштування','Почати заново? Збереження буде видалено.','Транспортний симулятор на реальних картах','Режим','Епоха','Кар’єра','Пісочниця','Почати гру','Мова','Персонажі','Ейлі','Мія','Пасажирка','Диспетчер','Механік','Наступний кадр','Попередній кадр','Призупинити слайд-шоу','Запустити слайд-шоу','Закрити','Трамвай','Автобус','Тролейбус','Метро'],
+        ru:['Новая игра','Продолжить','Открыть карту','Настройки','Начать новую игру? Текущая сессия будет закрыта.','Транспортный симулятор на реальных картах','Режим','Эпоха','Карьера','Песочница','Начать игру','Язык','Персонажи','Эйли','Мия','Пассажирка','Диспетчер','Механик','Следующий кадр','Предыдущий кадр','Пауза слайд-шоу','Запустить слайд-шоу','Закрыть','Трамвай','Автобус','Троллейбус','Метро'],
+        en:['New game','Continue','Open map','Settings','Start a new game? The current session will close.','Transport management on real-world maps','Mode','Era','Career','Sandbox','Start game','Language','Characters','Eili','Mia','Passenger','Dispatcher','Mechanic','Next slide','Previous slide','Pause slideshow','Play slideshow','Close','Tram','Bus','Trolleybus','Metro'],
+        uk:['Нова гра','Продовжити','Відкрити карту','Налаштування','Почати нову гру? Поточна сесія закриється.','Транспортний симулятор на реальних картах','Режим','Епоха','Кар’єра','Пісочниця','Почати гру','Мова','Персонажі','Ейлі','Мія','Пасажирка','Диспетчер','Механік','Наступний кадр','Попередній кадр','Призупинити слайд-шоу','Запустити слайд-шоу','Закрити','Трамвай','Автобус','Тролейбус','Метро'],
         cs:['Nová hra','Pokračovat','Otevřít mapu','Nastavení','Začít znovu? Uložení bude smazáno.','Dopravní simulátor na skutečných mapách','Režim','Období','Kariéra','Pískoviště','Spustit hru','Jazyk','Postavy','Eili','Mia','Cestující','Dispečerka','Mechanička','Další snímek','Předchozí snímek','Pozastavit prezentaci','Spustit prezentaci','Zavřít','Tramvaj','Autobus','Trolejbus','Metro'],
         pl:['Nowa gra','Kontynuuj','Otwórz mapę','Ustawienia','Zacząć od nowa? Zapis zostanie usunięty.','Symulator transportu na rzeczywistych mapach','Tryb','Epoka','Kariera','Piaskownica','Rozpocznij grę','Język','Postacie','Eili','Mia','Pasażerka','Dyspozytorka','Mechaniczka','Następny slajd','Poprzedni slajd','Wstrzymaj pokaz','Wznów pokaz','Zamknij','Tramwaj','Autobus','Trolejbus','Metro'],
         es:['Nueva partida','Continuar','Abrir mapa','Ajustes','¿Empezar de nuevo? Se borrará la partida.','Simulador de transporte en mapas reales','Modo','Época','Carrera','Modo libre','Empezar partida','Idioma','Personajes','Eili','Mia','Pasajera','Despachadora','Mecánica','Siguiente imagen','Imagen anterior','Pausar presentación','Iniciar presentación','Cerrar','Tranvía','Autobús','Trolebús','Metro'],
@@ -69,6 +69,9 @@
             $(id).setAttribute('aria-label',t(i));
             $(id).title=t(i);
         }
+        $('menuMayor').textContent=lang==='ru'||lang==='uk'?'Елена Вайс':'Elena Weiss';
+        $('menuMayorRole').textContent=lang==='ru'||lang==='uk'?'Мэр':'Mayor';
+        metroSaves.panel();
         updateSlideLabels();
     }
 
@@ -138,7 +141,7 @@
     $('menuCastClose').onclick=()=>showCast(false);
 
     function setForm(next) {
-        for(const [id,trigger] of [['menuSetup','newGame'],['menuSettings','settingsGame']]){
+        for(const [id,trigger] of [['menuSetup','newGame'],['menuSettings','settingsGame'],['menuSaves','menuSavesOpen']]){
             $(id).hidden=id!==next;
             $(trigger).setAttribute('aria-expanded',String(id===next));
         }
@@ -149,6 +152,8 @@
     }
     $('newGame').onclick=()=>toggleForm('menuSetup');
     $('settingsGame').onclick=()=>toggleForm('menuSettings');
+    $('menuSavesOpen').onclick=()=>toggleForm('menuSaves');
+    metroSaves.connect();
     $('menuLang').replaceChildren(...Array.from($('lang').options,option=>option.cloneNode(true)));
     $('menuLang').onchange=e=>{
         $('lang').value=e.target.value;
@@ -176,7 +181,8 @@
     $('menuOpen').onclick=openMenu;
     $('startGame').onclick=()=>{
         if(canContinue()&&!confirm(t(4)))return;
-        for(const k of ['metroWorld','metroFleet','metroFleetSerial','metroEconomy','metroClock','metroTutorial','metroTutorialV2','metroCityName','metroEvents'])storage.setItem(k,'');
+        metroSaves.autosave();
+        for(const k of metroSaves.keys)storage.setItem(k,'');
         storage.setItem('metroMode',$('gameMode').value);
         storage.setItem('metroEra',$('gameEra').value);
         storage.setItem('metroStart','1');
@@ -188,6 +194,7 @@
             if(!cast.hidden)showCast(false);
             else if(!$('menuSetup').hidden){setForm(null);$('newGame').focus()}
             else if(!$('menuSettings').hidden){setForm(null);$('settingsGame').focus()}
+            else if(!$('menuSaves').hidden){setForm(null);$('menuSavesOpen').focus()}
             else if(canContinue())$('loadGame').click();
             e.preventDefault();
         }else if(e.key==='Tab'){

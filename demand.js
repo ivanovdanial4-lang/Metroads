@@ -45,7 +45,7 @@
         const stops=points.flatMap((p,i)=>p?[i]:[]);
         const graph=Array.from({length:points.length},()=>[]);
         const capacity=routes.map((r,i)=>!r||r.deleted?0:fleet
-            .filter(v=>v.route===i&&window.metroCatalog[v.model]?.kind===r.type&&(v.condition??100)>=20)
+            .filter(v=>v.route===i&&window.metroCatalog[v.model]?.kind===r.type&&(v.condition??100)>=20&&!v.serviceJob?.finish)
             .reduce((n,v)=>n+Math.round(window.metroCatalog[v.model].cap*6*(v.upgrade?1.2:1)),0));
         routes.forEach((route,i)=>{
             if(!capacity[i])return;

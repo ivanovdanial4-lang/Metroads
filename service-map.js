@@ -58,6 +58,7 @@
                 content.append(badges);
             }
             content.append(row(t(4),waiting.total));
+            if(waiting.transfers)content.append(row(lang==='ru'?'На пересадке':lang==='uk'?'На пересадці':'Transferring',waiting.transfers));
             if(waiting.byDestination.length){
                 content.append(element('small',t(5)));
                 for(const {id,n} of waiting.byDestination.slice(0,4))content.append(row(stopName(id),n));

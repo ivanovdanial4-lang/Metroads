@@ -14,11 +14,20 @@
         dirty=true;
         return s.operations;
     }
-    function board(route,count){
-        const today=record();
-        today.tickets+=count*ticketPrice(s);
-        today.passengers+=count;
-        if(Number.isInteger(route)&&route>=0)today.loads[route]=(today.loads[route]||0)+count;
+    function stopVisit(route,visit){
+        if(!Number.isInteger(route)||route<0)return;
+        const today=record(),revenue=visit.tickets*ticketPrice(s);
+        today.tickets+=revenue;
+        today.passengers+=visit.tickets;
+        today.loads[route]=(today.loads[route]||0)+visit.count;
+        const stats=((today.lines??={})[route]??={tickets:0,boardings:0,transfers:0,wait:0,missed:0,load:0,capacity:0});
+        stats.tickets+=revenue;
+        stats.boardings+=visit.count;
+        stats.transfers+=visit.transfers;
+        stats.wait+=visit.wait;
+        stats.missed+=visit.missed;
+        stats.load+=visit.load;
+        stats.capacity+=visit.capacity;
     }
     function drive(vehicle,meters){
         const today=record();
@@ -27,6 +36,8 @@
         run.odometer=vehicle.odometer;
         run.lastServiceAt=vehicle.lastServiceAt;
         run.meters+=meters;
+        const routes=run.routes??={};
+        routes[vehicle.route]=(routes[vehicle.route]||0)+meters;
     }
 
     function calculate(state,w,fleet,catalog,day=state.operations||empty(state.day)){
@@ -34,7 +45,7 @@
         const maintenance=metroStops.kinds.map(kind=>metroDepots.stats(state,kind).maintenance);
         const b={tickets:Math.round(day.tickets),ads:0,subsidy:state.contract&&day.passengers>=300?15000:0,
             wages:0,fuel:0,electricity:0,maintenance:0,infrastructure:depot.upkeep+(w.stops||[]).filter(Boolean).length*100,
-            interest:Math.round((state.debt||0)*.06/365)};
+            interest:Math.round((state.debt||0)*.06/365),lineCosts:{}};
         const runs=day.vehicles||{};
         const vehicles=new Map(Object.entries(runs));
         // A sale removes the vehicle from the fleet, while its completed work belongs to this day.
@@ -45,25 +56,31 @@
             const distance=runs[number]?.meters||0;
             const active=distance>0;
             const base=m.expense;
-            if(active){
-                b.wages+=Math.round(base*.45);
-                // Use 12 km as the reference mileage for the catalog's daily energy budget.
-                const usage=distance/12000;
-                const energy=Math.round(base*.30*usage);
-                if(m.kind===0&&!/electric/i.test(m.name))b.fuel+=energy;
-                else b.electricity+=energy;
-                if(state.ads)b.ads+=Math.round(m.cap*8*Math.min(1,usage));
-            }
+            const wages=active?Math.round(base*.45):0;
+            const usage=distance/12000;
+            const energy=Math.round(base*.30*usage);
+            b.wages+=wages;
+            if(m.kind===0&&!/electric/i.test(m.name))b.fuel+=energy;
+            else b.electricity+=energy;
+            if(state.ads&&active)b.ads+=Math.round(m.cap*8*Math.min(1,usage));
             const condition=metroFleetRules.condition(v);
-            if(condition<100||metroFleetRules.due(v)){
-                b.maintenance+=Math.round(base*(active?.25:.12)*maintenance[m.kind]*(1+(100-condition)/100));
+            const upkeep=condition<100||metroFleetRules.due(v)?
+                Math.round(base*(active?.25:.12)*maintenance[m.kind]*(1+(100-condition)/100)):0;
+            b.maintenance+=upkeep;
+            if(active){
+                const routes=runs[number]?.routes||(v.route>=0?{[v.route]:distance}:{});
+                for(const [route,meters] of Object.entries(routes)){
+                    b.lineCosts[route]=(b.lineCosts[route]||0)+(wages+energy+upkeep)*meters/distance;
+                }
             }
         }
-        for(const r of w.routes||[]){
-            if(r.deleted)continue;
-            const p=r.path||r.ids.map(i=>w.stops[i]).filter(Boolean);
+        for(const [index,r] of (w.routes||[]).entries()){
+            if(!r||r.deleted)continue;
+            const p=r.path||(r.ids||[]).map(i=>w.stops?.[i]).filter(Boolean);
             const km=metroRail.length(p)/1000;
-            b.infrastructure+=Math.round(km*[40,180,120,350][r.type]);
+            const cost=Math.round(km*[40,180,120,350][r.type]);
+            b.infrastructure+=cost;
+            b.lineCosts[index]=(b.lineCosts[index]||0)+cost;
         }
         return b;
     }
@@ -74,11 +91,16 @@
         const fleet=window.metroFleetData?.snapshot()??read('metroFleet',[]);
         const b=calculate(s,w,Array.isArray(fleet)?fleet:[],window.metroCatalog,finished);
         s.passengers=finished.passengers;
+        s.transfers=Math.max(0,(s.completedTransfers||0)-(s.lastSettledTransfers||0));
+        s.lastSettledTransfers=s.completedTransfers||0;
         s.lineLoads=(w.routes||[]).map((_,i)=>finished.loads[i]||0);
         s.income=b.tickets+b.ads+b.subsidy;
         s.expenses=b.wages+b.fuel+b.electricity+b.maintenance+b.infrastructure+b.interest;
         s.cash+=s.income-s.expenses;
         s.financialBreakdown=b;
+        const lines=Object.fromEntries((w.routes||[]).flatMap((route,index)=>route&&!route.deleted?
+            [[index,{...finished.lines?.[index],cost:Math.round(b.lineCosts[index]||0)}]]:[]));
+        s.routeHistory=[...(s.routeHistory||[]),{day,lines}].slice(-7);
         const history=Array.isArray(s.financeHistory)?s.financeHistory:[];
         s.financeHistory=[...history,{day,income:s.income,expenses:s.expenses}].slice(-30);
         s.operations=empty(s.day);
@@ -152,6 +174,12 @@
     };
     $('adsToggle').onclick=()=>{s.ads=!s.ads;render();show()};
     for(const id of ['day','open','lang','loan'])$(id).addEventListener(id==='lang'?'change':'click',show);
-    window.metroFinance={settle,calculate,board,drive};
+    function lineReport(index,w,today=true){
+        if(!today)return s.routeHistory?.at(-1)?.lines?.[index]||{};
+        const current=activity();
+        const costs=calculate(s,w,window.metroFleetData.snapshot(),window.metroCatalog,current).lineCosts;
+        return {...current.lines?.[index],cost:Math.round(costs[index]||0)};
+    }
+    window.metroFinance={settle,calculate,stopVisit,drive,lineReport};
     show();
 })();

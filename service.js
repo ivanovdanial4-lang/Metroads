@@ -8,8 +8,9 @@
     function automatic(cycles, minute, queue) {
         const capacity=cycles.reduce((rate,seconds)=>seconds>0 ? rate+1/seconds : rate,0);
         if(!capacity)return 0;
-        const minimum=queue>=30?60:peak(minute)?120:240;
-        return Math.max(minimum,Math.ceil(1/capacity/30)*30);
+        // The game clock advances one minute per second of simulated motion.
+        const minimum=queue>=30?3:peak(minute)?5:8;
+        return Math.max(minimum,Math.ceil(1/capacity))*60;
     }
     const headway = (route, minute, seconds=0) => {
         if(route.service?.auto===true)return seconds;
@@ -105,7 +106,9 @@
             peakInput.placeholder=String(interval(route.service?.regular));
             const planned=window.metroFleetLive?.headway(index,true)||0;
             const message=toggle.checked ? planned ? words[3]+' · '+duration(planned) : words[2] : words[1];
-            if(notice.textContent!==message)notice.textContent=message;
+            const recommendation=toggle.checked?window.metroRouteReport?.advice(index):'';
+            const status=[message,recommendation].filter(Boolean).join(' · ');
+            if(notice.textContent!==status)notice.textContent=status;
         }
         box.updateDispatch=update;
         box.append(label,manual,notice);

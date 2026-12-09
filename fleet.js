@@ -89,10 +89,29 @@ const ft=i=>(labels[lang]||labels.en)[i];const livery=(v,m)=>/^#[0-9a-f]{6}$/i.t
         cards.append(card);
     });
 }
-function drawFleet(){const list=$('fleetList');list.replaceChildren();const w=world();fleet.forEach((v,i)=>{const m=models[v.model];if(!m)return;const row=document.createElement('div');row.className='fleetRow';row.dataset.kind=m.kind;row.dataset.model=v.model;row.dataset.color=livery(v,m);row.dataset.name=m.name.toLowerCase();row.dataset.number=v.number;row.dataset.condition=metroFleetRules.condition(v);row.dataset.status=metroFleetRules.status(v);row.dataset.upgraded=v.upgrade?'1':'0';const label=document.createElement('span');label.textContent=m.name;const meta=document.createElement('div');meta.className='fleetMeta';const route=document.createElement('b');route.className='fleetRouteBadge';const r=w.routes?.[v.route];const assigned=r&&!r.deleted&&r.type===m.kind;route.textContent=assigned?(r.number||tr(5)+' '+(v.route+1)):ft(2);if(assigned&&/^#[0-9a-f]{6}$/i.test(r.color||''))route.style.background=r.color;const number=document.createElement('small');number.textContent='№'+String(v.number).padStart(3,'0');meta.append(route,number);const sel=document.createElement('select');const o=document.createElement('option');o.value=-1;o.textContent=tr(3);sel.append(o);(w.routes||[]).forEach((r,j)=>{if(r.deleted||r.type!==m.kind)return;const opt=document.createElement('option');opt.value=j;opt.textContent=r.number||tr(5)+' '+(j+1);sel.append(opt)});sel.value=assigned?String(v.route):'-1';sel.setAttribute('aria-label',tr(2));sel.className='fleetAssign';sel.onchange=()=>{v.route=+sel.value;removeMarker(v.number);save();shop();};const condition=document.createElement('small');condition.className='fleetCondition';const stateIndex={critical:3,repair:4,worn:5,good:6}[row.dataset.status];condition.textContent=(stateIndex===undefined?(serviceDue[lang]||serviceDue.en):ft(stateIndex))+' · '+Math.round(metroFleetRules.condition(v))+'%';const repair=document.createElement('button');const repairCost=metroFleetRules.repairCost(v,m);repair.textContent=ft(7)+' · '+money(repairCost);repair.className='fleetRepair';repair.disabled=!depotAvailable(m)||repairCost===0;repair.title=!depotAvailable(m)?ft(11)+' · '+metroStops.name(m.kind):repair.textContent;repair.onclick=()=>{if(!depotAvailable(m))return fail(11);const cost=metroFleetRules.repairCost(v,m);if(!cost)return;if(s.cash<cost)return fail(12);s.cash-=cost;metroFleetRules.repair(v);save();render();shop();document.dispatchEvent(new CustomEvent('fleetRepaired',{detail:{name:m.name,number:v.number}}))};const interval=document.createElement('select');for(const n of [0,30,60,120,300]){const opt=document.createElement('option');opt.value=n;opt.textContent=ft(8)+' · '+n+' s';interval.append(opt)}interval.value=v.interval||0;interval.className='fleetInterval';interval.setAttribute('aria-label',ft(8));interval.onchange=()=>{v.interval=+interval.value;const state=markers.get(v.number);if(state)state.terminalWait=v.interval;save()};const sell=document.createElement('button');const resale=Math.round(m.price*.5*(v.condition??100)/100);sell.className='fleetSell';sell.textContent=ex(6)+' · '+money(resale);sell.onclick=()=>{if(!confirm(ft(15)+'? '+sell.textContent))return;s.cash+=resale;s[m.type]=Math.max(0,(s[m.type]||0)-1);fleet.splice(i,1);removeMarker(v.number);save();render();shop()};const upgrade=document.createElement('button');const upgradeCost=Math.round(m.price*.12);upgrade.className='fleetUpgrade';upgrade.textContent=ft(13)+' +20% · '+money(upgradeCost);upgrade.disabled=!!v.upgrade||!depotAvailable(m);upgrade.onclick=()=>{if(!depotAvailable(m))return fail(11);if(s.cash<upgradeCost)return fail(12);s.cash-=upgradeCost;v.upgrade=1;save();render();shop()};const picture=document.createElement('div');picture.className='fleetPicture vehiclePreview';picture.innerHTML=svg(m,livery(v,m));const bar=document.createElement('progress');bar.max=100;bar.value=metroFleetRules.condition(v);bar.setAttribute('aria-label',condition.textContent);const details=document.createElement('details');details.className='fleetDetails';const summary=document.createElement('summary');summary.textContent=ft(14);const cap=document.createElement('small');cap.textContent=ft(9)+': '+Math.floor(m.cap*(v.upgrade?1.2:1));const mileage=document.createElement('small');mileage.textContent=mileageText(v);
-details.append(summary,cap,mileage,sel,interval,repair,upgrade,sell);photo(details,v.model);row.append(picture,label,meta,condition,bar,details);list.append(row)})}const shopPanel=$('shopPanel');
+function drawFleet(){const list=$('fleetList');list.replaceChildren();const w=world();fleet.forEach((v,i)=>{const m=models[v.model];if(!m)return;const row=document.createElement('div');row.className='fleetRow';row.dataset.kind=m.kind;row.dataset.model=v.model;row.dataset.color=livery(v,m);row.dataset.name=m.name.toLowerCase();row.dataset.number=v.number;row.dataset.condition=metroFleetRules.condition(v);row.dataset.status=metroFleetRules.status(v);row.dataset.upgraded=v.upgrade?'1':'0';const label=document.createElement('span');label.textContent=m.name;const meta=document.createElement('div');meta.className='fleetMeta';const route=document.createElement('b');route.className='fleetRouteBadge';const r=w.routes?.[v.route];const assigned=r&&!r.deleted&&r.type===m.kind;route.textContent=assigned?(r.number||tr(5)+' '+(v.route+1)):ft(2);if(assigned&&/^#[0-9a-f]{6}$/i.test(r.color||''))route.style.background=r.color;const number=document.createElement('small');number.textContent='№'+String(v.number).padStart(3,'0');meta.append(route,number);const sel=document.createElement('select');const o=document.createElement('option');o.value=-1;o.textContent=tr(3);sel.append(o);(w.routes||[]).forEach((r,j)=>{if(r.deleted||r.type!==m.kind)return;const opt=document.createElement('option');opt.value=j;opt.textContent=r.number||tr(5)+' '+(j+1);sel.append(opt)});sel.value=assigned?String(v.route):'-1';sel.setAttribute('aria-label',tr(2));sel.className='fleetAssign';sel.disabled=Boolean(v.serviceJob||v.coverFor||v.reserve);sel.onchange=()=>{v.route=+sel.value;removeMarker(v.number);save();shop();};const condition=document.createElement('small');condition.className='fleetCondition';const stateIndex={critical:3,repair:4,worn:5,good:6}[row.dataset.status];const workshop=metroWorkshop.labelsFor();condition.textContent=v.serviceJob?.finish?workshop[3]+' '+metroWorkshop.dueAt(v.serviceJob):v.serviceJob?workshop[2]:(stateIndex===undefined?(serviceDue[lang]||serviceDue.en):ft(stateIndex))+' · '+Math.round(metroFleetRules.condition(v))+'%';const repair=document.createElement('button');const repairCost=metroFleetRules.repairCost(v,m);repair.textContent=ft(7)+' · '+money(repairCost);repair.className='fleetRepair';repair.disabled=!depotAvailable(m)||repairCost===0||Boolean(v.serviceJob||v.coverFor);repair.title=!depotAvailable(m)?ft(11)+' · '+metroStops.name(m.kind):repair.textContent;
+const reserve=document.createElement('label');reserve.className='reserveToggle';
+const reserveCheck=document.createElement('input');reserveCheck.type='checkbox';reserveCheck.checked=Boolean(v.reserve);
+reserveCheck.disabled=v.route>=0||Boolean(v.serviceJob||v.coverFor);
+reserveCheck.onchange=()=>{v.reserve=reserveCheck.checked;save();shop()};
+reserve.append(reserveCheck,document.createTextNode(v.coverFor?workshop[4]+' №'+v.coverFor:workshop[0]));
+const night=document.createElement('button');night.className='fleetNightRepair';
+night.textContent=workshop[1]+' · '+money(repairCost);night.title=workshop[5];night.disabled=repair.disabled;
+repair.onclick=()=>bookService(v,false);night.onclick=()=>bookService(v,true);const interval=document.createElement('select');for(const n of [0,30,60,120,300]){const opt=document.createElement('option');opt.value=n;opt.textContent=ft(8)+' · '+n+' s';interval.append(opt)}interval.value=v.interval||0;interval.className='fleetInterval';interval.setAttribute('aria-label',ft(8));interval.onchange=()=>{v.interval=+interval.value;const state=markers.get(v.number);if(state)state.terminalWait=v.interval;save()};const sell=document.createElement('button');const resale=Math.round(m.price*.5*(v.condition??100)/100);sell.className='fleetSell';sell.textContent=ex(6)+' · '+money(resale);sell.disabled=Boolean(v.serviceJob||v.coverFor);sell.onclick=()=>{if(sell.disabled||!confirm(ft(15)+'? '+sell.textContent))return;s.cash+=resale;s[m.type]=Math.max(0,(s[m.type]||0)-1);fleet.splice(i,1);removeMarker(v.number);save();render();shop()};const upgrade=document.createElement('button');const upgradeCost=Math.round(m.price*.12);upgrade.className='fleetUpgrade';upgrade.textContent=ft(13)+' +20% · '+money(upgradeCost);upgrade.disabled=!!v.upgrade||!depotAvailable(m);upgrade.onclick=()=>{if(!depotAvailable(m))return fail(11);if(s.cash<upgradeCost)return fail(12);s.cash-=upgradeCost;v.upgrade=1;save();render();shop()};const picture=document.createElement('div');picture.className='fleetPicture vehiclePreview';picture.innerHTML=svg(m,livery(v,m));const bar=document.createElement('progress');bar.max=100;bar.value=metroFleetRules.condition(v);bar.setAttribute('aria-label',condition.textContent);const details=document.createElement('details');details.className='fleetDetails';const summary=document.createElement('summary');summary.textContent=ft(14);const cap=document.createElement('small');cap.textContent=ft(9)+': '+Math.floor(m.cap*(v.upgrade?1.2:1));const mileage=document.createElement('small');mileage.textContent=mileageText(v);
+details.append(summary,cap,mileage,sel,reserve,interval,repair,night,upgrade,sell);photo(details,v.model);row.append(picture,label,meta,condition,bar,details);list.append(row)})}const shopPanel=$('shopPanel');
 function shop(){if(shopPanel.open)drawShop();drawFleet()}
-const serviceTargets=tab=>fleet.filter(v=>metroFleetRules.match(v,tab)&&depotAvailable(models[v.model]));
+function bookService(v,night){
+    const m=models[v.model];
+    if(v.serviceJob||v.coverFor)return;
+    if(!depotAvailable(m))return fail(11);
+    const cost=metroFleetRules.repairCost(v,m);
+    if(!cost)return;
+    if(s.cash<cost)return fail(12);
+    s.cash-=cost;
+    metroWorkshop.book(v,night);
+    save();render();shop();
+}
+const serviceTargets=tab=>fleet.filter(v=>!v.serviceJob&&!v.coverFor&&metroFleetRules.match(v,tab)&&depotAvailable(models[v.model]));
 const costFor=targets=>targets.reduce((sum,v)=>sum+metroFleetRules.repairCost(v,models[v.model]),0);
 window.metroFleetData={
     snapshot:()=>fleet.map(v=>({...v})),refresh:shop,
@@ -103,9 +122,8 @@ window.metroFleetData={
         if(s.cash<cost)return fail(12);
         if(!confirm(ft(10)+' · '+money(cost)))return;
         s.cash-=cost;
-        targets.forEach(metroFleetRules.repair);
+        targets.forEach(v=>metroWorkshop.book(v,false));
         save();render();shop();
-        document.dispatchEvent(new CustomEvent('fleetRepaired'));
     },
     cost:tab=>costFor(serviceTargets(tab))
 };
@@ -128,8 +146,23 @@ document.addEventListener('lineRemoved',e=>{
     save();shop();
 });
 const markers=new Map();
-function removeMarker(number){
+const restored=s.fleetRuntime||{};
+delete s.fleetRuntime;
+function runtimeSnapshot(){
+    return Object.fromEntries([...markers].map(([number,run])=>{
+        const {routeIndex,revision,pos,dir,velocity,wait,terminal,onboard}=run;
+        return [number,{routeIndex,revision,pos,dir,velocity,wait,terminal,onboard}];
+    }));
+}
+function removeMarker(number,returnPassengers=true){
     const state=markers.get(number);
+    if(returnPassengers&&state?.onboard?.length){
+        const nearest=[...state.stopTargets].reduce((best,[id,positions])=>{
+            const distance=Math.min(...positions.map(at=>Math.abs(at-state.pos)));
+            return distance<best.distance?{id,distance}:best;
+        },{distance:Infinity});
+        if(nearest.id!=null)window.metroPassengers?.unload(state,nearest.id);
+    }
     state?.marker.remove();
     state?.dispatch.forEach(slot=>slot.queue.delete(number));
     markers.delete(number);
@@ -188,6 +221,7 @@ function departureDelay(state,end,elapsed,interval,number){
     return Math.max(0,slot.last+interval-simTime-elapsed) + ahead*interval;
 }
 window.metroFleetLive={
+    runtimeSnapshot,
     headway(index,automatic=false){
         const plan=plans.get(index);
         return (automatic&&!plan?.automatic)?0:plan?.seconds||0;
@@ -197,14 +231,14 @@ window.metroFleetLive={
         for(const [number,state] of markers){
             const targets=state.stopTargets.get(stopId);
             if(!targets?.length)continue;
-            const interval=plans.get(state.routeIndex)?.seconds||0;
+            const interval=(plans.get(state.routeIndex)?.seconds||0)/60;
             const delay=(end,elapsed)=>departureDelay(state,end,elapsed,interval,number);
             const seconds=metroMotion.eta(state,state.geometry,targets,state.maxSpeed,delay);
             const departure=seconds===0&&state.terminal!=null?state.wait+delay(state.terminal,state.wait):null;
-            const candidate={route:state.routeIndex,seconds,number,departure};
+            const candidate={route:state.routeIndex,seconds:seconds*60,number,departure:departure===null?null:departure*60};
             const previous=results.get(state.routeIndex);
-            if(Number.isFinite(seconds)&&(!previous||seconds<previous.seconds||
-                seconds===previous.seconds&&(departure??0)<(previous.departure??0))){
+            if(Number.isFinite(seconds)&&(!previous||candidate.seconds<previous.seconds||
+                candidate.seconds===previous.seconds&&(candidate.departure??0)<(previous.departure??0))){
                 results.set(state.routeIndex,candidate);
             }
         }
@@ -236,10 +270,31 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
     const minute=metroService.clock();
     const groups=new Map();
     const inService=[];
+    let changed=false;
+    const time=metroWorkshop.now();
+    const finished=[];
+    for(const v of fleet){
+        const job=v.serviceJob,state=markers.get(v.number);
+        if(job?.finish&&time>=job.finish){
+            metroWorkshop.finish(v,fleet);
+            finished.push(v);
+            changed=true;
+        }else if(job&&!job.finish&&time>=job.start&&(!state||state.terminal!=null||metroFleetRules.condition(v)<20)){
+            removeMarker(v.number);
+            metroWorkshop.begin(v,fleet,time);
+            changed=true;
+        }else if(v.returnToReserve&&(!state||state.terminal!=null||metroFleetRules.condition(v)<20)){
+            removeMarker(v.number);
+            v.route=-1;
+            delete v.returnToReserve;
+            delete v.coverFor;
+            changed=true;
+        }
+    }
     for(const v of fleet){
         const m=models[v.model],r=snapshot.routes?.[v.route];
         const condition=metroFleetRules.condition(v);
-        if(!m||!r||r.deleted||r.type!==m.kind||condition<20)continue;
+        if(!m||!r||r.deleted||r.type!==m.kind||condition<20||metroWorkshop.unavailable(v))continue;
         if(!r.path&&r.type!==3)continue;
         const revision=r.revision||0;
         let cached=geometries.get(v.route);
@@ -285,9 +340,19 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
             const marker=new maplibregl.Marker({element:el,rotationAlignment:'map',pitchAlignment:'map'})
                 .setLngLat(g.p[0]).addTo(map);
             const wait=Math.max(0,Number(v.interval)||0);
-            state={marker,vehicle:v,geometry:g,model:v.model,routeIndex:v.route,stopTargets:cached.stopTargets,
+            state={marker,vehicle:v,geometry:g,model:v.model,routeIndex:v.route,revision:cached.revision,stopTargets:cached.stopTargets,
                 dispatch:cached.dispatch,pos:0,dir:1,velocity:0,wait:2+wait,terminal:0,
                 terminalWait:wait,angle:null};
+            const saved=restored[v.number];
+            if(saved?.routeIndex===v.route&&saved.revision===cached.revision){
+                state.pos=Math.max(0,Math.min(g.total,saved.pos||0));
+                state.dir=saved.dir===-1?-1:1;
+                state.velocity=Math.max(0,saved.velocity||0);
+                state.wait=Math.max(0,saved.wait||0);
+                state.terminal=saved.terminal===0||saved.terminal===1?saved.terminal:null;
+                state.onboard=(saved.onboard||[]).filter(person=>cached.stopTargets.has(person.next)&&snapshot.stops?.[person.dest]);
+            }
+            delete restored[v.number];
             state.serveStop=(target,boarding)=>{
                 for(const stop of cached.targetStops.get(target)||[]){
                     const upcoming=[];
@@ -302,7 +367,7 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
         }
         state.maxSpeed=max;
         state.capacity=Math.floor(m.cap*(v.upgrade?1.2:1));
-        const interval=plans.get(v.route).seconds;
+        const interval=plans.get(v.route).seconds/60;
         const distance=metroMotion.step(state,g,elapsed,state.maxSpeed,(end,offset)=>{
             if(!depart(state,end,startTime+offset,interval,v.number))return false;
             state.serveStop(state.pos,true);
@@ -337,6 +402,10 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
         if(element.title!==title)element.title=title;
     }
     for(const number of markers.keys())if(!active.has(number))removeMarker(number);
+    if(changed){
+        save();render();shop();
+        for(const v of finished)document.dispatchEvent(new CustomEvent('fleetRepaired',{detail:{name:models[v.model].name,number:v.number}}));
+    }
     if(conditionChanged){
         saveMileage();
         if(!$('fleetPanel').hidden)document.dispatchEvent(new Event('fleetRefresh'));
