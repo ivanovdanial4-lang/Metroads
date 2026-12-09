@@ -92,7 +92,7 @@
         $('buildControls').hidden = !mode;
         $('select').hidden = Boolean(w.origin);
         for (const id of ['buildStop','buildRoute','buyDistrict','removeObject']) $(id).hidden = !w.origin;
-        $('buildTransport').hidden = mode!=='stop' && mode!=='route';
+        $('buildTransport').hidden = mode!=='stop' && mode!=='route' && mode!=='depot';
         $('buildRail').hidden = mode!=='route' || type()!==1;
         transport.disabled = editing>=0 || Boolean(pending);
         rails.disabled = Boolean(pending);
@@ -305,7 +305,7 @@
         const before=metroDepots.capacity(s);
         const next={...s};
         if(!metroDepots.remove(next,index))return;
-        const prompt=t(45)+' '+(index+1)+'?\n'+t(46)+' · '+before+' → '+metroDepots.capacity(next);
+        const prompt=t(45)+' '+(index+1)+' · '+metroDepots.name(s.depotKinds[index])+'?\n'+t(46)+' · '+before+' → '+metroDepots.capacity(next);
         if(!confirm(prompt))return;
         metroDepots.remove(s,index);
         render();setNotice(41,'success');
@@ -400,6 +400,11 @@
         } else if(mode==='remove'){
             const depot=e.originalEvent?.target?.closest?.('[data-depot-index]');
             if(depot)return removeDepot(Number(depot.dataset.depotIndex));
+            if(map.getLayer('metroVolumes')){
+                const part=map.queryRenderedFeatures(e.point,{layers:['metroVolumes']})
+                    .find(feature=>feature.properties.depotIndex!=null);
+                if(part)return removeDepot(Number(part.properties.depotIndex));
+            }
             const id=metroStops.hit(map,e.point);
             if(id!==null)removeStop(id);
             else setNotice(40);
@@ -407,7 +412,7 @@
             if(!w.owned.includes(district)) return setNotice(22,'error');
             if(s.cash<cost.depot) return setNotice(24,'error');
             s.cash-=cost.depot;
-            metroDepots.add(s,p);
+            metroDepots.add(s,p,type());
             render();begin('');setNotice(30,'success');
             document.dispatchEvent(new Event('depotBuilt'));
         } else {
@@ -482,6 +487,7 @@
     $('depotBuy').onclick=()=>{
         $('finance').hidden=true;
         if($('depotPanel'))$('depotPanel').hidden=true;
+        transport.value=$('depotType')?.value||'0';
         begin(w.origin?'depot':'');
         bar.hidden=false;
     };

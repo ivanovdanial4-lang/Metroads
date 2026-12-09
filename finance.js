@@ -24,11 +24,14 @@
         const today=record();
         const run=today.vehicles[vehicle.number]??={model:vehicle.model,condition:vehicle.condition,meters:0};
         run.condition=vehicle.condition;
+        run.odometer=vehicle.odometer;
+        run.lastServiceAt=vehicle.lastServiceAt;
         run.meters+=meters;
     }
 
     function calculate(state,w,fleet,catalog,day=state.operations||empty(state.day)){
         const depot=metroDepots.stats(state);
+        const maintenance=metroStops.kinds.map(kind=>metroDepots.stats(state,kind).maintenance);
         const b={tickets:Math.round(day.tickets),ads:0,subsidy:state.contract&&day.passengers>=300?15000:0,
             wages:0,fuel:0,electricity:0,maintenance:0,infrastructure:depot.upkeep+(w.stops||[]).filter(Boolean).length*100,
             interest:Math.round((state.debt||0)*.06/365)};
@@ -52,7 +55,9 @@
                 if(state.ads)b.ads+=Math.round(m.cap*8*Math.min(1,usage));
             }
             const condition=metroFleetRules.condition(v);
-            b.maintenance+=Math.round(base*(active?.25:.12)*depot.maintenance*(1+(100-condition)/100));
+            if(condition<100||metroFleetRules.due(v)){
+                b.maintenance+=Math.round(base*(active?.25:.12)*maintenance[m.kind]*(1+(100-condition)/100));
+            }
         }
         for(const r of w.routes||[]){
             if(r.deleted)continue;
@@ -66,7 +71,7 @@
     function settle(day){
         const finished=activity(day);
         const w=read('metroWorld',{});
-        const fleet=read('metroFleet',[]);
+        const fleet=window.metroFleetData?.snapshot()??read('metroFleet',[]);
         const b=calculate(s,w,Array.isArray(fleet)?fleet:[],window.metroCatalog,finished);
         s.passengers=finished.passengers;
         s.lineLoads=(w.routes||[]).map((_,i)=>finished.loads[i]||0);

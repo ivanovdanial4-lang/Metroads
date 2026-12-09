@@ -1,0 +1,24 @@
+#shopPanel{
+    position:fixed;inset:0;width:min(1080px,calc(100vw - 32px));height:max-content;
+    max-height:calc(100dvh - 32px);margin:auto;transform:none;padding:18px 22px;
+    background:#202938;color:#f4f6fb;border:1px solid #536274;border-radius:14px;overflow:auto
+}
+#shopPanel::backdrop{background:#0b111bb8;backdrop-filter:blur(3px)}
+#shopPanel h2{margin:0 40px 10px 0}
+#shopPanel .shopTools{align-items:center;margin:0 0 12px;color:#c7d4e5}
+#shopMessage{color:#ffd39e}
+#shopMessage:empty{display:none}
+#shopPanel #shopCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.shopPurchaseActions{display:grid;gap:6px}
+#shopPanel .shopAvailability{color:#ffd39e}
+#depotType{max-width:100%;margin-right:5px}
+.depotMarker[data-kind="0"]{border-color:#ffad32}
+.depotMarker[data-kind="1"]{border-color:#ef5350}
+.depotMarker[data-kind="2"]{border-color:#a678ff}
+.depotMarker[data-kind="3"]{border-color:#42c9ef}
+#map.depotModelsVisible .depotMarker{margin-top:-17px;opacity:.8}
+#fleetList .fleetRow[data-status=service] progress{accent-color:#e8bc5c}
+@media(max-width:600px){
+    #shopPanel{width:calc(100vw - 14px);max-height:calc(100dvh - 14px);padding:12px}
+    #shopPanel #shopCards{grid-template-columns:1fr}
+}

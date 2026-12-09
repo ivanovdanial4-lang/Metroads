@@ -2,6 +2,12 @@
     if(!map)return;
     const {t,duration}=metroService;
     const popup=new maplibregl.Popup({className:'servicePopup',maxWidth:'290px',closeOnClick:false,offset:12});
+    const telemetry={
+        ru:['Пробег','Скорость'],en:['Mileage','Speed'],uk:['Пробіг','Швидкість'],
+        cs:['Najeto','Rychlost'],pl:['Przebieg','Prędkość'],es:['Kilometraje','Velocidad'],
+        de:['Laufleistung','Geschwindigkeit'],zh:['里程','速度']
+    };
+    const unit=(name,value,digits=0)=>new Intl.NumberFormat(lang,{style:'unit',unit:name,maximumFractionDigits:digits}).format(value);
     let selected, lastRender='';
     const world=()=>{try{return JSON.parse(storage.getItem('metroWorld')||'{}')}catch{return {}}};
     const stopName=id=>t(3)+' '+(id+1);
@@ -77,8 +83,17 @@
             const name=window.metroCatalog[vehicle.model].name+' №'+vehicle.number;
             content.append(element('h3',name));
             if(route&&!route.deleted)content.append(lineButton(route,vehicle.route));
-            content.append(row(t(10),vehicle.onboard+' / '+vehicle.capacity),row(t(11),vehicle.capacity-vehicle.onboard));
-            key=JSON.stringify([lang,name,route?.name,route?.color,vehicle.onboard,vehicle.capacity]);
+            const [mileage,speed]=telemetry[lang]||telemetry.en;
+            const distance=unit('kilometer',vehicle.mileage/1000,1);
+            const velocity=unit('kilometer-per-hour',vehicle.speed);
+            content.append(row(mileage,distance),row(speed,velocity),row(t(10),vehicle.onboard+' / '+vehicle.capacity));
+            if(selected.stop!=null&&w.stops?.[selected.stop]){
+                const stopButton=element('button',stopName(selected.stop),'serviceLine');
+                stopButton.type='button';
+                stopButton.onclick=()=>stop(selected.stop);
+                content.append(stopButton);
+            }
+            key=JSON.stringify([lang,name,route?.name,route?.color,vehicle.onboard,vehicle.capacity,distance,velocity,selected.stop]);
         } else {
             point=selected.point;
             const routes=selected.routes.map(i=>[w.routes?.[i],i]).filter(([r])=>r&&!r.deleted);
@@ -117,9 +132,9 @@
         const {point,lngLat}=e.detail;
         const box=[[point.x-7,point.y-7],[point.x+7,point.y+7]];
         const stopId=metroStops.hit(map,point);
+        const number=window.metroFleetLive?.nearest(point,stopId!==null?9:15);
+        if(number!=null){open({type:'vehicle',id:number,stop:stopId});return}
         if(stopId!==null){stop(stopId);return}
-        const number=window.metroFleetLive?.nearest(point);
-        if(number!=null){open({type:'vehicle',id:number});return}
         const shared=map.queryRenderedFeatures(box,{layers:['route-shared']})
             .find(f=>f.properties.routeIds?.includes(','));
         if(shared){
