@@ -205,18 +205,37 @@
         menu.hidden=true;
     } else openMenu();
 
-    let minutes=Number(storage.getItem('metroClock')||360);
-    if(!Number.isFinite(minutes))minutes=360;
+    const savedMinutes=Number(storage.getItem('metroClock')||360);
+    let minutes=Number.isFinite(savedMinutes)&&savedMinutes>=0&&savedMinutes<1440?savedMinutes:360;
+    let previousFrame=performance.now(),shown=-1;
     function drawClock(){
-        $('clock').textContent=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+        const minute=Math.floor(minutes);
+        if(minute===shown)return;
+        shown=minute;
+        $('clock').textContent=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+        storage.setItem('metroClock',String(minute));
+        window.metroPassengers?.clock();
     }
     drawClock();
-    setInterval(()=>{
-        if(menu.hidden){
-            minutes+=Number($('simSpeed').value);
-            if(minutes>=1440){minutes-=1440;$('day').click()}
-            storage.setItem('metroClock',String(minutes));
+    function frame(now){
+        const dt=Math.min(.25,Math.max(0,(now-previousFrame)/1000));
+        previousFrame=now;
+        const elapsed=menu.hidden?dt*(Number($('simSpeed').value)||0):0;
+        const beforeMidnight=1440-minutes;
+        const step=Math.min(elapsed,beforeMidnight);
+        window.metroFleetLive?.frame(now,dt,step);
+        if(elapsed>=beforeMidnight){
+            minutes=0;
+            drawClock();
+            $('day').click();
+            const remainder=Number($('simSpeed').value)>0?elapsed-step:0;
+            if(remainder>0)window.metroFleetLive?.frame(now,0,remainder);
+            minutes=remainder;
+        }else{
+            minutes+=step;
         }
         drawClock();
-    },1000);
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
 })();

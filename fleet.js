@@ -6,7 +6,7 @@ function removeMarker(number){
     markers.delete(number);
     window.metroVehicleMap?.remove(number);
 }
-$('day').addEventListener('click',()=>{const wear=metroDepots.stats(s).wear;for(const v of fleet)if(v.route>=0)v.condition=Math.max(0,(v.condition??100)-wear*metroWeather.wear(models[v.model].kind));save();if(!$('shopPanel').hidden||!$('fleetPanel').hidden)shop()});shop();if(!map)return;let prev=performance.now(),snapshot=world(),lastRead=0,simTime=0;
+$('day').addEventListener('click',()=>{const wear=metroDepots.stats(s).wear;for(const v of fleet)if(v.route>=0)v.condition=Math.max(0,(v.condition??100)-wear*metroWeather.wear(models[v.model].kind));save();if(!$('shopPanel').hidden||!$('fleetPanel').hidden)shop()});shop();if(!map)return;let snapshot=world(),lastRead=0,simTime=0;
 const geometries=new Map();
 document.addEventListener('lineServiceChanged',()=>{snapshot=world()});
 document.addEventListener('routesChanged',()=>{
@@ -85,14 +85,11 @@ window.metroFleetLive={
     }
 };
 
-function frame(now){
-    const dt=Math.min(.1,Math.max(0,(now-prev)/1000));
-    prev=now;
+window.metroFleetLive.frame=(now,dt,elapsed)=>{
     if(now-lastRead>1000){snapshot=world();lastRead=now}
     const active=new Set();
-    const speed=$('mainMenu').hidden?Math.max(0,Number($('simSpeed').value)||0):0;
     const startTime=simTime;
-    simTime+=dt*speed;
+    simTime+=elapsed;
     const minute=metroService.clock();
     const groups=new Map();
     const inService=[];
@@ -153,7 +150,7 @@ function frame(now){
                     for(const [id,positions] of cached.stopTargets){
                         if(boarding&&id!==stop&&positions.some(at=>(at-target)*state.dir>.0001))upcoming.push(id);
                     }
-                    window.metroPassengers?.arrive(state,v.model,stop,v.upgrade,upcoming);
+                    window.metroPassengers?.arrive(state,v.model,stop,v.upgrade,upcoming,v.route);
                 }
             };
             state.onArrival=target=>state.serveStop(target,state.terminal==null);
@@ -162,14 +159,15 @@ function frame(now){
         state.maxSpeed=max;
         state.capacity=Math.floor(m.cap*(v.upgrade?1.2:1));
         const interval=plans.get(v.route).seconds;
-        metroMotion.step(state,g,dt*speed,state.maxSpeed,(end,elapsed)=>{
-            if(!depart(state,end,startTime+elapsed,interval,v.number))return false;
+        const distance=metroMotion.step(state,g,elapsed,state.maxSpeed,(end,offset)=>{
+            if(!depart(state,end,startTime+offset,interval,v.number))return false;
             state.serveStop(state.pos,true);
             return true;
         });
+        if(distance>0)window.metroFinance?.drive(v,distance);
         const {point,angle}=metroMotion.sample(g,state.pos,state.dir);
         if(state.angle===null)state.angle=angle;
-        else if(speed>0){
+        else if(elapsed>0){
             const delta=((angle-state.angle+540)%360+360)%360-180;
             state.angle+=delta*Math.min(1,dt*12);
         }
@@ -188,7 +186,5 @@ function frame(now){
         if(element.title!==title)element.title=title;
     }
     for(const number of markers.keys())if(!active.has(number))removeMarker(number);
-    requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
+};
 })();

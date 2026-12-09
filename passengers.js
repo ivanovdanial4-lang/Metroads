@@ -48,7 +48,7 @@
         destinations.forEach((ids,stop)=>{
             if (!ids.size) return;
             const queue=queues[stop];
-            const growth=Math.min(delta*factor*.15,Math.max(0,5000-count(stop)))/ids.size;
+            const growth=Math.min(delta*factor*.15*fareDemandFactor(ticketPrice(s)),Math.max(0,5000-count(stop)))/ids.size;
             for (const id of ids) queue.set(id,(queue.get(id)||0)+growth);
         });
         publish();
@@ -63,13 +63,14 @@
             window.metroEvents?.passenger(worst);
         }
     }
-    function arrive(state,model,stop,upgrade,upcoming) {
+    function arrive(state,model,stop,upgrade,upcoming,route) {
         state.onboard??=[];
         const before=state.onboard.length;
         state.onboard=state.onboard.filter(id=>id!==stop);
         completed+=before-state.onboard.length;
         let room=Math.floor(caps[model]*(upgrade?1.2:1))-state.onboard.length;
         const queue=queues[stop];
+        let boardedHere=0;
         if(queue){
             for(const dest of upcoming){
                 const waiting=Math.floor(queue.get(dest)||0);
@@ -77,10 +78,12 @@
                 const take=Math.min(waiting,Math.max(0,room));
                 for(let i=0;i<take;i++)state.onboard.push(dest);
                 queue.set(dest,queue.get(dest)-take);
-                boarded+=take;
+                boardedHere+=take;
                 room-=take;
             }
         }
+        boarded+=boardedHere;
+        if(boardedHere)window.metroFinance?.board(route,boardedHere);
         publish();
     }
     function waiting(stop) {
@@ -91,7 +94,6 @@
     refresh();
     publish();
     window.metroPassengers={arrive,waiting,clock,refresh,caps,isCrowded};
-    setInterval(clock,1000);
     document.addEventListener('routesChanged',()=>{refresh();publish()});
     $('day').addEventListener('click',()=>{boarded=0;completed=0;publish()});
 })();

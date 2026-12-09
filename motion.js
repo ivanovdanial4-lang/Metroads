@@ -45,7 +45,7 @@
     }
 
     function step(s,g,dt,max,tryDeparture = () => true) {
-        let elapsed = 0;
+        let elapsed = 0, distance = 0;
         while (dt-elapsed>1e-8) {
             const t = Math.min(dt-elapsed,.1);
             if (s.wait > 0) {
@@ -55,7 +55,7 @@
                 continue;
             }
             if (s.terminal != null) {
-                if(!tryDeparture(s.terminal,elapsed)) return;
+                if(!tryDeparture(s.terminal,elapsed)) return distance;
                 s.terminal = null;
             }
             const target = nextTarget(g,s.pos,s.dir);
@@ -68,6 +68,7 @@
             s.velocity = Math.max(0,s.velocity+Math.max(-braking*t,Math.min(acceleration*t,desired-s.velocity)));
             const move = s.velocity*t;
             if (move>=remaining || remaining<.02) {
+                distance+=remaining;
                 s.pos=target;
                 s.velocity=0;
                 const terminal = target===0 || target===g.total;
@@ -79,10 +80,12 @@
                 s.arrivals = (s.arrivals || 0)+1;
                 s.onArrival?.(target);
             } else {
+                distance+=move;
                 s.pos += s.dir*move;
             }
             elapsed += t;
         }
+        return distance;
     }
 
     function travelTime(distance, initialSpeed, max) {
