@@ -11,7 +11,7 @@
 #mayorContracts article{display:grid;gap:5px;padding:10px;border-radius:8px;background:#233346;border:1px solid #4a6378}
 #mayorContracts progress{width:100%;accent-color:#70dabe}
 #mayorContracts small{color:#c3d0e3}
-.menuPerson.mayor,.characterPortrait[data-person=mayor]{background-image:url('./mayor.webp?v=143');background-size:contain;background-position:center bottom!important}
+.menuPerson.mayor,.characterPortrait[data-person=mayor]{background-image:url('./mayor.webp?v=144');background-size:contain;background-position:center bottom!important}
 #menuCast .menuCastList{grid-template-columns:repeat(4,minmax(0,1fr))}
 #menuSaves h2{margin:0;font-size:16px}
 .menuSaveList{display:grid;gap:6px;max-height:min(38vh,330px);overflow:auto}
