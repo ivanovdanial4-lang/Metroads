@@ -212,36 +212,42 @@
         menu.hidden=true;
     } else openMenu();
 
+    const minutesPerDay=1440;
     const savedMinutes=Number(storage.getItem('metroClock')||360);
-    let minutes=Number.isFinite(savedMinutes)&&savedMinutes>=0&&savedMinutes<1440?savedMinutes:360;
-    let previousFrame=performance.now(),shown=-1;
-    function drawClock(){
-        const minute=Math.floor(minutes);
-        if(minute===shown)return;
-        shown=minute;
+    let minutes=Number.isFinite(savedMinutes)&&savedMinutes>=0&&savedMinutes<minutesPerDay?savedMinutes:360;
+    const speed=$('simSpeed');
+    const currentSpeed=()=>menu.hidden&&!document.hidden?Number(speed.value)||0:0;
+    let previousFrame=performance.now();
+    document.addEventListener('visibilitychange',()=>{previousFrame=performance.now()});
+    function drawClock(minute){
         $('clock').textContent=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
         storage.setItem('metroClock',String(minute));
-        window.metroPassengers?.clock();
     }
-    drawClock();
+    drawClock(Math.floor(minutes));
+    window.metroPassengers?.clock();
+
     function frame(now){
         const dt=Math.min(.25,Math.max(0,(now-previousFrame)/1000));
         previousFrame=now;
-        const elapsed=menu.hidden?dt*(Number($('simSpeed').value)||0):0;
-        const beforeMidnight=1440-minutes;
-        const step=Math.min(elapsed,beforeMidnight);
-        window.metroFleetLive?.frame(now,dt,step);
-        if(elapsed>=beforeMidnight){
-            minutes=0;
-            drawClock();
-            $('day').click();
-            const remainder=Number($('simSpeed').value)>0?elapsed-step:0;
-            if(remainder>0)window.metroFleetLive?.frame(now,0,remainder);
-            minutes=remainder;
-        }else{
+        const fleet=window.metroFleetLive;
+        let remaining=dt*currentSpeed();
+        if(remaining===0)fleet?.advance(now,0);
+        while(remaining>0){
+            // Apply each minute's demand and dispatch rules before simulating the next one.
+            const nextMinute=Math.floor(minutes)+1;
+            const step=Math.min(remaining,nextMinute-minutes);
+            fleet?.advance(now,step);
             minutes+=step;
+            remaining-=step;
+            if(minutes===nextMinute){
+                minutes=nextMinute%minutesPerDay;
+                drawClock(minutes);
+                if(minutes===0)$('day').click();
+                window.metroPassengers?.clock();
+                if(!currentSpeed())break;
+            }
         }
-        drawClock();
+        fleet?.draw(dt,currentSpeed()>0);
         requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

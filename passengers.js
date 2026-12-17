@@ -52,10 +52,10 @@
         s.liveCompleted=completed;
     }
 
-    function grow(profile,id,delta,minute){
+    function grow(profile,id,minute){
         queues[id]=queues[id].filter(person=>person.expires>clockMinutes);
         if(!profile.totalWeight)return;
-        profile.carry+=delta*profile.rate/60*metroRidership.period(minute)*fareDemandFactor(ticketPrice(s));
+        profile.carry+=profile.rate/60*metroRidership.period(minute)*fareDemandFactor(ticketPrice(s));
         const arrivals=Math.floor(profile.carry);
         profile.carry-=arrivals;
         const queue=queues[id],room=Math.max(0,profile.limit-queue.length);
@@ -69,13 +69,12 @@
 
     function clock(){
         const minute=metroService.clock();
-        if(lastMinute===null){lastMinute=minute;return}
-        const delta=(minute-lastMinute+1440)%1440;
+        const previous=lastMinute;
         lastMinute=minute;
-        if(!delta)return;
-        clockMinutes+=delta;
+        if(previous===null||minute===previous)return;
+        clockMinutes++;
         refresh();
-        profiles.forEach((profile,id)=>{if(profile)grow(profile,id,delta,minute)});
+        profiles.forEach((profile,id)=>{if(profile)grow(profile,id,previous)});
         publish();
         if(clockMinutes<nextComplaint)return;
         let worst=-1;

@@ -264,7 +264,7 @@ window.metroFleetLive={
     }
 };
 
-window.metroFleetLive.frame=(now,dt,elapsed)=>{
+window.metroFleetLive.advance=(now,elapsed)=>{
     if(now-lastRead>1000){snapshot=world();lastRead=now}
     const active=new Set();
     const startTime=simTime;
@@ -382,15 +382,31 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
             mileageDirty=true;
         }
         if(elapsed>0)window.metroFinance?.drive(v,distance,elapsed);
-        state.speed=elapsed>0?state.velocity*3.6:0;
-        const {point,angle}=metroMotion.sample(g,state.pos,state.dir);
+    }
+    for(const number of markers.keys())if(!active.has(number))removeMarker(number);
+    if(changed){
+        save();render();shop();
+        for(const v of finished)document.dispatchEvent(new CustomEvent('fleetRepaired',{detail:{name:models[v.model].name,number:v.number}}));
+    }
+    if(conditionChanged){
+        saveMileage();
+        if(!$('fleetPanel').hidden)document.dispatchEvent(new Event('fleetRefresh'));
+        document.dispatchEvent(new Event('fleetConditionChanged'));
+    }
+};
+
+window.metroFleetLive.draw=(dt,running)=>{
+    for(const [number,state] of markers){
+        const v=state.vehicle,m=models[v.model];
+        state.speed=running?state.velocity*3.6:0;
+        const {point,angle}=metroMotion.sample(state.geometry,state.pos,state.dir);
         if(state.angle===null)state.angle=angle;
-        else if(elapsed>0){
+        else if(running){
             const delta=((angle-state.angle+540)%360+360)%360-180;
             state.angle+=delta*Math.min(1,dt*12);
         }
         const element=state.marker.getElement();
-        window.metroVehicleMap?.set(v.number,point,state.angle,v.model,livery(v,m),element);
+        window.metroVehicleMap?.set(number,point,state.angle,v.model,livery(v,m),element);
         const rotation=element.firstElementChild?.classList.contains('vehicleMapSprite')?state.angle:state.angle-90;
         if(state.lastPoint?.[0]!==point[0]||state.lastPoint?.[1]!==point[1]){
             state.marker.setLngLat(point);
@@ -402,16 +418,6 @@ window.metroFleetLive.frame=(now,dt,elapsed)=>{
         }
         const title=m.name+' · '+(state.onboard?.length||0)+' / '+state.capacity;
         if(element.title!==title)element.title=title;
-    }
-    for(const number of markers.keys())if(!active.has(number))removeMarker(number);
-    if(changed){
-        save();render();shop();
-        for(const v of finished)document.dispatchEvent(new CustomEvent('fleetRepaired',{detail:{name:models[v.model].name,number:v.number}}));
-    }
-    if(conditionChanged){
-        saveMileage();
-        if(!$('fleetPanel').hidden)document.dispatchEvent(new Event('fleetRefresh'));
-        document.dispatchEvent(new Event('fleetConditionChanged'));
     }
 };
 })();
